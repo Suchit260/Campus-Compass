@@ -1421,3 +1421,13 @@ body { background:#080f20; }
  .video-shade {background:linear-gradient(180deg,#08162bc9,#0b1e3cb0 60%,#19233bcc);}
  .flat-only .overview-window .campus-map > svg {height:440px;}
 }
+
+html {scroll-behavior:smooth;scroll-padding-top:24px;}
+.wheelchair-route {display:flex;align-items:center;gap:10px;width:100%;padding:13px 11px;margin-top:16px;border:1px solid #40618c;border-radius:12px;text-align:left;background:#132941;color:#e0edff;font-size:13px;}
+.wheelchair-route[aria-pressed=true] {background:#214e83;border-color:#92c8ff;}
+.wheelchair-symbol {font-size:26px;line-height:1;}
+.wheelchair-route small {display:block;color:#bdcfe5;font-size:11px;margin-top:3px;}
+.wheelchair-route .switch {margin-left:auto;}
+.access-route-note {font-size:11px;line-height:1.6;color:#bacde3;margin-top:9px;}
+.story-chapter,.story-destinations,.story-finale {content-visibility:auto;contain-intrinsic-size:auto 550px;}
+@media(prefers-reduced-motion:reduce) {html {scroll-behavior:auto;}}

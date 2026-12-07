@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Accessibility,
   ChevronDown,
   CloudRain,
   LocateFixed,
@@ -164,13 +163,14 @@ export function RoutePlanner({
           </div>
         )}
       </div>
+      <button className="wheelchair-route" aria-pressed={stepFree} onClick={onAccessibility}>
+        <span aria-hidden="true" className="wheelchair-symbol">&#9855;</span>
+        <span>Wheelchair route<small>Use ramps and lifts</small></span>
+        <span className="switch" aria-hidden="true" />
+      </button>
+      {stepFree && <p className="access-route-note" role="status">Stairs are excluded. Campus path surfaces and ramp gradients need on-site verification.</p>}
       <details className="preferences">
         <summary>Route options <ChevronDown size={15} /></summary>
-        <button aria-pressed={stepFree} onClick={onAccessibility}>
-          <Accessibility size={18} />
-          <span>Step-free access</span>
-          <span className="switch" aria-hidden="true" />
-        </button>
         <button aria-pressed={monsoon} onClick={onRain}>
           <CloudRain size={18} />
           <span>Monsoon detour</span>
