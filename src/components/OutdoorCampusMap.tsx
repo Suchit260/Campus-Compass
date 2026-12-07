@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { CampusScene } from './CampusScene';
+import { useId } from 'react';
 import { nodes, edges } from '../data/rvceGraphData';
 import {
   bearing, campus, campusPoints, isOnMap, pixelsPerMeter, polygonPoints, project,
@@ -44,7 +45,7 @@ export function OutdoorCampusMap({
   location?: CampusFix;
   liveRouting: boolean;
 }) {
-  const [follow, setFollow] = useState(false);
+
   const material = useId();
   const fix = location && isOnMap(location.point) ? location : undefined;
   const next = liveRouting ? route.steps.find(({ from, to, edge }) =>
@@ -56,12 +57,14 @@ export function OutdoorCampusMap({
   const [gateX, gateY] = nodes.GATE_1.point;
   const [approachX, approachY] = nodes.CSE_ENTRANCE.point;
   return (
-    <div className={'journey-map ' + (follow ? 'journey-follow' : '')}>
-    <div className="journey-view-switch" aria-label="Camera mode">
-      <button aria-pressed={!follow} onClick={() => setFollow(false)}>Campus overview</button>
-      <button aria-pressed={follow} disabled={!avatar} onClick={() => setFollow(true)}>Follow view</button>
+    <div className="immersive-navigation">
+    <div className="walking-window">
+      <CampusScene point={avatar} route={route} movement={movement?.filter(node => node.layer === 'campus').map(node => node.point)} heading={fix?.heading} />
+      <span className="walking-view-label">Walking view <small>Drag to look around</small></span>
     </div>
-    <MapCanvas campus label="RVCE campus map, Bengaluru" location={avatar} follow={follow}>
+    <aside className="overview-window" aria-label="Two-dimensional campus overview">
+    <div className="overview-heading">Campus overview</div>
+    <MapCanvas campus label="RVCE campus map, Bengaluru" location={avatar}>
       <defs>
         <linearGradient id={material} x2="1" y2="1"><stop stopColor="#a8eaff" /><stop offset=".45" stopColor="#428bda" /><stop offset="1" stopColor="#1d365d" /></linearGradient>
         <radialGradient id={material + '-skin'} cx=".3" cy=".25"><stop stopColor="#ffe7c9"/><stop offset="1" stopColor="#ac745b"/></radialGradient>
@@ -82,12 +85,7 @@ export function OutdoorCampusMap({
       )}
       {buildings.map(({ id, outline, name, x, y, vertices }) => (
         <g key={id}>
-          <polygon points={outline} className="building-shadow" transform="translate(7 7)" />
-          {vertices.map(([px, py], index) => {
-            const [nx, ny] = vertices[(index + 1) % vertices.length];
-            return <polygon key={index} className="building-wall" points={[[px,py],[nx,ny],[nx-5,ny-11],[px-5,py-11]].map(p => p.join(',')).join(' ')} />;
-          })}
-          <polygon transform="translate(-5 -11)" className={id === '1341013548' ? 'campus-building campus-building-target' : 'campus-building'} points={outline} />
+          <polygon className={id === '1341013548' ? 'campus-building campus-building-target' : 'campus-building'} points={outline} />
           {name && name !== 'AIML' && !secondaryLabels.has(name) && (
             <text x={x} y={y} className="campus-building-label" textAnchor="middle">{name}</text>
           )}
@@ -144,6 +142,7 @@ export function OutdoorCampusMap({
         </g>
       )}
     </MapCanvas>
+    </aside>
     </div>
   );
 }

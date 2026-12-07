@@ -1,3 +1,4 @@
+import { ParticleBackground } from './components/ParticleBackground';
 import { JourneyHome } from './components/JourneyHome';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -354,26 +355,6 @@ export default function App() {
     setManualLayer(null);
   }
 
-  const nav = (className: string) => (
-    <nav className={className} aria-label="Main navigation">
-      {tabs.map(({ key, label, icon: Icon }) => (
-        <button
-          key={key}
-          aria-current={tab === key ? 'page' : undefined}
-          onClick={() => openTab(key)}
-        >
-          <Icon size={19} />
-          <span>{label}</span>
-          {key === 'alerts' && alerts.length > 0 && (
-            <span className="nav-count" aria-label={alerts.length + ' active'}>
-              {alerts.length}
-            </span>
-          )}
-        </button>
-      ))}
-    </nav>
-  );
-
   return (
     <>
       <a className="skip" href="#main">
@@ -392,7 +373,7 @@ export default function App() {
               <small>RVCE BENGALURU</small>
             </span>
           </button>
-          {nav('desktop-nav')}
+          {tab !== 'home' && <button className="back-to-story" onClick={() => openTab('home')}>Back to the journey</button>}
           <div className="header-actions">
             <span
               className="offline-status"
@@ -407,12 +388,12 @@ export default function App() {
         </div>
       </header>
 
-      <div className="journey-aurora" aria-hidden="true" />
+      <ParticleBackground />
       <main className="shell" id="main" onPointerMove={(event) => {
         document.documentElement.style.setProperty('--cursor-x', (event.clientX / window.innerWidth * 100) + '%');
         document.documentElement.style.setProperty('--cursor-y', (event.clientY / window.innerHeight * 100) + '%');
       }}>
-        {tab === 'home' && <JourneyHome route={findRoute('GATE_1', 'CS-301', preferences)} onExplore={() => openTab('navigate')} onFloors={() => openTab('floors')} />}
+        {tab === 'home' && <JourneyHome onExplore={() => openTab('navigate')} onFloors={() => openTab('floors')} onAlerts={() => openTab('alerts')} onSystem={() => openTab('system')} />}
         {tab !== 'home' && (
         <div className="page-heading">
           <span className="page-location">
@@ -848,7 +829,7 @@ export default function App() {
         )}
       </main>
 
-      {nav('mobile-nav')}
+
       {modal === 'report' && (
         <ObstacleReportModal close={() => setModal(null)} report={report} />
       )}
