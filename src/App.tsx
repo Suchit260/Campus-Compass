@@ -10,6 +10,7 @@ import {
   CodeXml,
   Footprints,
   Layers3,
+  LocateFixed,
   Map,
   MapPin,
   Navigation,
@@ -26,14 +27,16 @@ import { IndoorFloorPlan } from './components/IndoorFloorPlan';
 import { ObstacleReportModal } from './components/ObstacleReportModal';
 import { OutdoorCampusMap } from './components/OutdoorCampusMap';
 import { RoutePlanner } from './components/RoutePlanner';
-import { edges, floors, nodes, rooms } from './data/rvceGraphData';
+import { distance, isOnMap } from './data/campusCoordinates';
+import { edges, floors, migrateOutdoorAlert, nodes, rooms } from './data/rvceGraphData';
 import type {
   CrowdAlert,
   FloorLevel,
   Layer,
   SensorTelemetry,
 } from './types/navigation';
-import { findRoute } from './utils/astarPathfinder';
+import { findRoute, liveCampusInstruction, matchCampusPosition } from './utils/astarPathfinder';
+import { useCampusLocation } from './utils/useCampusLocation';
 
 const tabs = [
   { key: 'navigate', label: 'Navigate', icon: Navigation },
@@ -45,7 +48,7 @@ type Tab = (typeof tabs)[number]['key'];
 const headings: Record<Tab, [title: string, description: string]> = {
   navigate: [
     'Find your way to AIML',
-    'Plan a route from Gate 1 to a room in the CSE & AIML block.',
+    'Walking routes across RVCE, Bengaluru and indoor plans for the AIML block.',
   ],
   floors: [
     'Explore the floors',
@@ -74,7 +77,7 @@ function loadAlerts(): CrowdAlert[] {
     const data: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
     if (!Array.isArray(data)) return [];
     return data.filter(
-      (alert) =>
+      (alert): alert is CrowdAlert =>
         alert &&
         typeof alert.id === 'string' &&
         typeof alert.title === 'string' &&
@@ -82,10 +85,11 @@ function loadAlerts(): CrowdAlert[] {
         typeof alert.confirmations === 'number' &&
         Array.isArray(alert.edgeIds) &&
         alert.edgeIds.length > 0 &&
-        alert.edgeIds.every(
-          (id: unknown) => typeof id === 'string' && knownEdges.has(id),
-        ),
-    );
+        alert.edgeIds.every((id: unknown) => typeof id === 'string'),
+    ).map((alert) => ({
+      ...alert,
+      edgeIds: migrateOutdoorAlert(alert.edgeIds),
+    })).filter((alert) => alert.edgeIds.every((id) => knownEdges.has(id)));
   } catch {
     return [];
   }
@@ -125,6 +129,8 @@ export default function App() {
   const [storageWarning, setStorageWarning] = useState(false);
   const [demo, setDemo] = useState(true);
   const [voice, setVoice] = useState(false);
+  const [gps, setGps] = useState(false);
+  const { fix, error: locationError } = useCampusLocation(gps);
   const [positionIndex, setPositionIndex] = useState(0);
   const [moveFrom, setMoveFrom] = useState(0);
   const [manualLayer, setManualLayer] = useState<Layer | null>(null);
@@ -144,18 +150,33 @@ export default function App() {
     () => ({ stepFree, monsoon, blocked }),
     [stepFree, monsoon, blocked],
   );
-  const route = useMemo(
-    () => findRoute(start, destination, preferences),
-    [start, destination, preferences],
+  const liveStart = useMemo(
+    () => fix && fix.accuracy <= 55 && isOnMap(fix.point)
+      ? matchCampusPosition(fix.point, preferences)
+      : undefined,
+    [fix, preferences],
   );
+  const route = useMemo(
+    () => findRoute(liveStart ?? start, destination, preferences),
+    [liveStart, start, destination, preferences],
+  );
+  const nearEntrance = Boolean(fix && fix.accuracy <= 35 && distance(fix.point, nodes.CSE_ENTRANCE.point) <= 42);
+  const gpsStatus = locationError || (!fix ? 'Finding your location...'
+    : !isOnMap(fix.point) ? 'Your location is outside the RVCE map.'
+    : fix.accuracy > 55 ? 'GPS accuracy is too low for directions.'
+    : liveStart ? 'GPS active' : 'Move closer to a mapped campus path.');
   const position = route.nodes[positionIndex];
   const arriving = Boolean(
     position && positionIndex === route.nodes.length - 1,
   );
   const step = route.steps[positionIndex];
-  const guidance = arriving
-    ? 'You have arrived at ' + position.name + '.'
-    : step?.instruction;
+  const guidance = gps
+    ? nearEntrance
+      ? 'At the AIML approach. Follow posted signs to the entrance.'
+      : liveStart ? liveCampusInstruction(route, fix?.heading) ?? 'No route available.' : gpsStatus
+    : arriving
+      ? 'You have arrived at ' + position.name + '.'
+      : step?.instruction;
   const layer = manualLayer ?? position?.layer ?? nodes[start].layer;
   const movement =
     demo && moveFrom < positionIndex
@@ -192,6 +213,29 @@ export default function App() {
     setManualLayer(null);
     setTelemetry(initialTelemetry);
     setHandoff('');
+  }
+
+  function toggleGps() {
+    if (gps) {
+      setGps(false);
+      reset();
+      return;
+    }
+    setDemo(false);
+    setGps(true);
+    reset();
+    setManualLayer('campus');
+  }
+
+  function continueIndoors() {
+    const entryRoute = findRoute('CSE_ENTRANCE', destination, preferences);
+    setGps(false);
+    setStart('CSE_ENTRANCE');
+    reset();
+    const firstStep = entryRoute.steps[0];
+    if (firstStep && firstStep.to.layer !== 'campus') {
+      setPositionIndex(1);
+    }
   }
 
   function goTo(id: string) {
@@ -339,9 +383,7 @@ export default function App() {
             onClick={() => openTab('navigate')}
             aria-label="NaviCamp home"
           >
-            <span className="brand-mark">
-              <Navigation size={21} fill="currentColor" />
-            </span>
+            <img className="brand-mark" src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />
             <span>
               <strong>NaviCamp</strong>
               <small>RVCE BENGALURU</small>
@@ -357,27 +399,7 @@ export default function App() {
               <WifiOff size={16} />
               <span>{offline ? 'Offline ready' : 'Local graph'}</span>
             </span>
-            {voiceSupported && (
-              <button
-                className="button button-icon button-outline-light"
-                aria-label="Voice guidance"
-                aria-pressed={voice}
-                title="Voice guidance"
-                onClick={() => setVoice(!voice)}
-              >
-                {voice ? <Volume2 size={17} /> : <VolumeX size={17} />}
-              </button>
-            )}
-            <button
-              className="button button-outline-light demo-toggle"
-              aria-pressed={demo}
-              onClick={() => {
-                setDemo(!demo);
-                setMoveFrom(positionIndex);
-              }}
-            >
-              <span className="switch" aria-hidden="true" /> Demo
-            </button>
+
           </div>
         </div>
       </header>
@@ -396,9 +418,11 @@ export default function App() {
             <RoutePlanner
               start={start}
               destination={destination}
+              gps={gps}
               stepFree={stepFree}
               monsoon={monsoon}
               onStart={(id) => {
+                setGps(false);
                 setStart(id);
                 reset();
               }}
@@ -411,6 +435,29 @@ export default function App() {
                 setMonsoon(!monsoon);
                 reset();
               }}
+              settings={(
+                <>
+                  {voiceSupported && (
+                    <button aria-pressed={voice} onClick={() => setVoice(!voice)}>
+                      {voice ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                      <span>Voice guidance</span>
+                      <span className="switch" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button aria-pressed={demo} onClick={() => {
+                    if (!demo && gps) {
+                      setGps(false);
+                      reset();
+                    }
+                    setDemo(!demo);
+                    setMoveFrom(positionIndex);
+                  }}>
+                    <Navigation size={18} />
+                    <span>Demo simulator</span>
+                    <span className="switch" aria-hidden="true" />
+                  </button>
+                </>
+              )}
             />
 
             <section className="card map-panel" aria-label="Route map">
@@ -423,36 +470,56 @@ export default function App() {
                     <h2>{layer === 'campus' ? 'Campus map' : 'Indoor plan'}</h2>
                     <p>
                       {layer === 'campus'
-                        ? 'Gate 1 to CSE & AIML'
+                        ? 'RV College of Engineering'
                         : floors[layer].name + ' · CSE & AIML'}
                     </p>
                   </div>
                 </div>
-                <div className="segmented" aria-label="Map layer">
-                  <button
-                    aria-pressed={layer === 'campus'}
-                    onClick={() => setManualLayer('campus')}
-                  >
-                    Outdoor
-                  </button>
-                  <button
-                    aria-pressed={layer !== 'campus'}
-                    onClick={() => {
-                      const preferred = position?.layer;
-                      const target = nodes[destination].layer;
-                      setManualLayer(
-                        preferred !== undefined && preferred !== 'campus'
-                          ? preferred
-                          : target === 'campus'
-                            ? 0
-                            : target,
-                      );
-                    }}
-                  >
-                    Indoor
-                  </button>
+                <div className="map-actions">
+                  {(layer === 'campus' || gps) && (
+                    <button className="button gps-button" aria-pressed={gps} onClick={toggleGps}>
+                      <LocateFixed size={16} /> {gps ? 'Stop GPS' : 'Use GPS'}
+                    </button>
+                  )}
+                  <div className="segmented" aria-label="Map layer">
+                    <button
+                      aria-pressed={layer === 'campus'}
+                      onClick={() => setManualLayer('campus')}
+                    >
+                      Outdoor
+                    </button>
+                    <button
+                      aria-pressed={layer !== 'campus'}
+                      onClick={() => {
+                        const preferred = position?.layer;
+                        const target = nodes[destination].layer;
+                        setManualLayer(
+                          preferred !== undefined && preferred !== 'campus'
+                            ? preferred
+                            : target === 'campus'
+                              ? 0
+                              : target,
+                        );
+                      }}
+                    >
+                      Indoor
+                    </button>
+                  </div>
                 </div>
               </div>
+              {gps && (
+                <div className="live-directions">
+                  <div role="status">
+                    <small>{gpsStatus}</small>
+                    {guidance && guidance !== gpsStatus && <p>{guidance}</p>}
+                  </div>
+                  {nearEntrance && (
+                    <button className="button button-primary" onClick={continueIndoors}>
+                      Continue indoors <ArrowRight size={16} />
+                    </button>
+                  )}
+                </div>
+              )}
               {layer !== 'campus' && (
                 <div className="floor-controls">
                   <FloorSelector floor={layer} onChange={setManualLayer} />
@@ -462,8 +529,10 @@ export default function App() {
                 <OutdoorCampusMap
                   route={route}
                   blocked={blocked}
-                  position={position}
+                  position={gps ? undefined : position}
                   movement={movement}
+                  location={fix}
+                  liveRouting={Boolean(liveStart)}
                 />
               ) : (
                 <IndoorFloorPlan
@@ -475,15 +544,19 @@ export default function App() {
                   selected={route.nodes.at(-1)?.id}
                 />
               )}
-              <div className="map-legend">
+              <div className={'map-legend' + (layer === 'campus' ? ' campus-legend' : '')}>
                 <span>
                   <i className="legend-route" /> Route
                 </span>
                 <span>
                   <i className="legend-position" />{' '}
-                  {demo ? 'Simulated position' : 'Current step'}
+                  {gps && layer === 'campus' ? 'GPS position' : demo ? 'Simulated position' : 'Current step'}
                 </span>
-                <span className="map-note">Schematic map</span>
+                {layer === 'campus' ? (
+                  <a className="map-note" href="https://www.openstreetmap.org/copyright">
+                    &copy; OpenStreetMap contributors
+                  </a>
+                ) : <span className="map-note">Schematic map</span>}
               </div>
               {demo && (
                 <DemoSimulatorBar
@@ -521,14 +594,16 @@ export default function App() {
                   </span>
                 </div>
               )}
-              <div className="next-direction" aria-live="polite">
-                <small>
-                  {arriving ? 'ARRIVED' : (step?.edge.landmark ?? 'DIRECTION')}
-                </small>
-                <p>{guidance ?? 'No route available.'}</p>
-                {handoff && <p className="handoff">{handoff}</p>}
-              </div>
-              {!demo && step && (
+              {!gps && (
+                <div className="next-direction" aria-live="polite">
+                  <small>
+                    {arriving ? 'ARRIVED' : (step?.edge.landmark ?? 'DIRECTION')}
+                  </small>
+                  <p>{guidance ?? 'No route available.'}</p>
+                  {handoff && <p className="handoff">{handoff}</p>}
+                </div>
+              )}
+              {!gps && !demo && step && (
                 <button
                   className="button button-primary"
                   onClick={() => advance(positionIndex + 1)}
@@ -757,7 +832,7 @@ export default function App() {
                 offline. Voice guidance depends on the browser’s voices.
               </p>
               <p>
-                Plans and distances are schematic. Check posted signs on campus.
+                The outdoor map uses OpenStreetMap. Indoor plans are schematic. Follow posted signs on campus.
               </p>
             </section>
           </div>

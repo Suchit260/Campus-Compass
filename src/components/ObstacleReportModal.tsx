@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { edges, nodes, presets } from '../data/rvceGraphData';
+import { presets, reportablePaths } from '../data/rvceGraphData';
 import { Dialog } from './Dialog';
 
 export function ObstacleReportModal({
@@ -42,7 +42,7 @@ export function ObstacleReportModal({
           className="barrier-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (edge && title.trim()) report(title.trim(), [edge]);
+            if (edge && title.trim()) report(title.trim(), reportablePaths[Number(edge)].edgeIds);
           }}
         >
           <label>
@@ -63,9 +63,9 @@ export function ObstacleReportModal({
               required
             >
               <option value="">Choose a path</option>
-              {edges.map((path) => (
-                <option key={path.id} value={path.id}>
-                  {nodes[path.a].name} → {nodes[path.b].name}
+              {reportablePaths.map((path, index) => (
+                <option key={path.edgeIds[0]} value={index}>
+                  {path.label}
                 </option>
               ))}
             </select>

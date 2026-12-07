@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Accessibility,
   ChevronDown,
@@ -12,21 +12,25 @@ import { nodes, rooms, starts } from '../data/rvceGraphData';
 export function RoutePlanner({
   start,
   destination,
+  gps,
   stepFree,
   monsoon,
   onStart,
   onDestination,
   onAccessibility,
   onRain,
+  settings,
 }: {
   start: string;
   destination: string;
+  gps: boolean;
   stepFree: boolean;
   monsoon: boolean;
   onStart: (id: string) => void;
   onDestination: (id: string) => void;
   onAccessibility: () => void;
   onRain: () => void;
+  settings: ReactNode;
 }) {
   const search = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
@@ -70,9 +74,10 @@ export function RoutePlanner({
         <LocateFixed size={17} />
         <select
           id="route-start"
-          value={start}
+          value={gps ? 'gps' : start}
           onChange={(event) => onStart(event.target.value)}
         >
+          {gps && <option value="gps" disabled>Current location</option>}
           {starts.map((node) => (
             <option value={node.id} key={node.id}>
               {node.name}
@@ -153,20 +158,8 @@ export function RoutePlanner({
           </div>
         )}
       </div>
-      <div className="room-chips" aria-label="Quick destinations">
-        {['CS-301', 'CS-302', 'CS-101', 'CS-001'].map((id) => (
-          <button
-            key={id}
-            title={nodes[id].name}
-            aria-pressed={id === destination}
-            onClick={() => choose(id)}
-          >
-            {id}
-          </button>
-        ))}
-      </div>
-      <div className="preferences">
-        <h3>Route preferences</h3>
+      <details className="preferences">
+        <summary>Route options <ChevronDown size={15} /></summary>
         <button aria-pressed={stepFree} onClick={onAccessibility}>
           <Accessibility size={18} />
           <span>Step-free access</span>
@@ -177,7 +170,8 @@ export function RoutePlanner({
           <span>Monsoon detour</span>
           <span className="switch" aria-hidden="true" />
         </button>
-      </div>
+        {settings}
+      </details>
     </section>
   );
 }

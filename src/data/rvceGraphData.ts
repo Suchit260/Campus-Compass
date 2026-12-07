@@ -1,3 +1,4 @@
+import { campus, campusPoints, distance } from './campusCoordinates';
 import type {
   Edge,
   Floor,
@@ -85,63 +86,49 @@ function edge(
   edges.push({ id, a, b, meters, kind, landmark, covered });
 }
 
-node('GATE_1', 'Main Gate (Gate 1)', 'campus', [112, 496]);
-node('ADMIN_JNC', 'Admin Fountain', 'campus', [235, 420]);
-node('LIBRARY', 'Central Library', 'campus', [362, 335]);
-node('COVERED_WALK', 'Sheltered Arcade', 'campus', [472, 242]);
-node('CANTEEN', 'Main Canteen & Mingos', 'campus', [532, 426]);
-node('CSE_ENTRANCE', 'CSE & AIML Entrance', 'campus', [636, 187]);
-edge('gate-fountain', 'GATE_1', 'ADMIN_JNC', 75, 'outdoor', 'Admin Fountain');
-edge(
-  'fountain-library',
-  'ADMIN_JNC',
-  'LIBRARY',
-  85,
-  'outdoor',
-  'Central Library',
-);
-edge(
-  'library-aiml',
-  'LIBRARY',
-  'CSE_ENTRANCE',
-  135,
-  'outdoor',
-  'CSE & AIML glass doors',
-);
-edge(
-  'library-arcade',
-  'LIBRARY',
-  'COVERED_WALK',
-  70,
-  'outdoor',
-  'Sheltered Arcade',
-  true,
-);
-edge(
-  'arcade-aiml',
-  'COVERED_WALK',
-  'CSE_ENTRANCE',
-  100,
-  'outdoor',
-  'Sheltered Arcade',
-  true,
-);
-edge(
-  'fountain-canteen',
-  'ADMIN_JNC',
-  'CANTEEN',
-  160,
-  'outdoor',
-  'Mingos Food Court',
-);
-edge(
-  'canteen-aiml',
-  'CANTEEN',
-  'CSE_ENTRANCE',
-  150,
-  'outdoor',
-  'CSE & AIML glass doors',
-);
+const campusNames: Record<keyof typeof campus.anchors, string> = {
+  GATE_1: 'Main Gate (Gate 1)',
+  ADMIN_JNC: 'Administration',
+  LIBRARY: 'Central Library',
+  CANTEEN: 'Mingos',
+  CSE_ENTRANCE: 'AIML building approach',
+};
+const anchorIds = new Map<string, string>(Object.entries(campus.anchors).map(([id, osm]) => [osm, id]));
+const wayEdges = new Map<string, string[]>();
+const campusNamesByWay: Record<string, string> = {
+  '1525677038': 'Main Gate walkway',
+  '1226405411': 'Administration road',
+  '1467524381': 'Library walkway',
+  '1467524382': 'Mingos walkway',
+  '1327820770': 'AIML approach road',
+  '1341013555': 'Library connector',
+};
+for (const [osmId, point] of Object.entries(campusPoints)) {
+  const anchor = anchorIds.get(osmId) as keyof typeof campusNames | undefined;
+  node(anchor ?? osmId, anchor ? campusNames[anchor] : 'Campus junction', 'campus', point);
+}
+for (const way of campus.ways) {
+  const edgeIds: string[] = [];
+  const landmark = campusNamesByWay[way.id] ?? way.name ?? 'Campus path';
+  for (let i = 1; i < way.nodes.length; i++) {
+    const from = way.nodes[i - 1];
+    const to = way.nodes[i];
+    const meters = distance(campusPoints[from], campusPoints[to]);
+    if (!meters) continue;
+    const id = 'osm-' + way.id + '-' + from + '-' + to;
+    edge(
+      id,
+      anchorIds.get(from) ?? from,
+      anchorIds.get(to) ?? to,
+      meters,
+      way.kind === 'steps' ? 'steps' : 'outdoor',
+      landmark,
+      way.covered,
+    );
+    edgeIds.push(id);
+  }
+  wayEdges.set(way.id, edgeIds);
+}
 
 node('CSE_F0_ENTRY', 'Main Glass Lobby', 0, [135, 488]);
 node('CSE_RAMP_F0', 'Accessible Entry Ramp', 0, [135, 365]);
@@ -253,7 +240,7 @@ export const presets = [
       .filter((item) => item.kind === 'lift')
       .map((item) => item.id),
   },
-  { title: 'Library walkway waterlogged', edgeIds: ['library-aiml'] },
+  { title: 'Library walkway waterlogged', edgeIds: wayEdges.get('1467524381')! },
   {
     title: 'Staircase B closed',
     edgeIds: edges
@@ -261,3 +248,28 @@ export const presets = [
       .map((item) => item.id),
   },
 ];
+
+export const reportablePaths = [
+  ...Object.entries(campusNamesByWay).map(([way, label]) => ({
+    label,
+    edgeIds: wayEdges.get(way)!,
+  })),
+  ...edges.filter((path) => !path.id.startsWith('osm-')).map((path) => ({
+    label: nodes[path.a].name + ' → ' + nodes[path.b].name,
+    edgeIds: [path.id],
+  })),
+];
+
+const formerOutdoorEdges: Record<string, string> = {
+  'gate-fountain': '1525677038',
+  'fountain-library': '1467524381',
+  'library-aiml': '1467524381',
+  'library-arcade': '1341013555',
+  'arcade-aiml': '1327820770',
+  'fountain-canteen': '1467524382',
+  'canteen-aiml': '1327820770',
+};
+
+export function migrateOutdoorAlert(edgeIds: string[]) {
+  return [...new Set(edgeIds.flatMap((id) => wayEdges.get(formerOutdoorEdges[id]) ?? [id]))];
+}

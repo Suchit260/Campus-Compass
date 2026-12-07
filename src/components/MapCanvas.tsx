@@ -1,103 +1,154 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Crosshair, Minus, Plus } from 'lucide-react';
-import type { Layer, Node, RouteResult } from '../types/navigation';
+import type { Layer, Node, Point, RouteResult } from '../types/navigation';
+
+const center: Point = [400, 300];
+const initialView = { zoom: 1, x: 0, y: 0 };
+type View = typeof initialView;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max));
+}
+
+function constrain(zoom: number, x: number, y: number): View {
+  const width = center[0] * (zoom - 1);
+  const height = center[1] * (zoom - 1);
+  return { zoom, x: clamp(x, -width, width), y: clamp(y, -height, height) };
+}
+
+function zoomAround(view: View, zoom: number, [x, y]: Point) {
+  const factor = zoom / view.zoom;
+  return constrain(zoom,
+    x - center[0] - (x - center[0] - view.x) * factor,
+    y - center[1] - (y - center[1] - view.y) * factor,
+  );
+}
+
+function svgPoint(svg: SVGSVGElement, clientX: number, clientY: number): Point {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return center;
+  const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+  return [point.x, point.y];
+}
 
 export function MapCanvas({
   label,
   children,
+  campus = false,
+  location,
 }: {
   label: string;
   children: ReactNode;
+  campus?: boolean;
+  location?: Point;
 }) {
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-  } | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const [view, setView] = useState(initialView);
+  const currentView = useRef<View>(initialView);
+  const maxZoom = campus ? 5 : 2.5;
+  const drag = useRef<{ point: Point; view: View; pointer: number } | null>(null);
 
-  function updateZoom(next: number) {
-    setZoom(next);
-    setPan({ x: 0, y: 0 });
+  function updateView(next: View) {
+    currentView.current = next;
+    setView(next);
+  }
+
+  useEffect(() => {
+    const element = svg.current;
+    if (!element) return;
+    function onWheel(event: WheelEvent) {
+      if (!element) return;
+      const current = currentView.current;
+      const units = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 240 : 1;
+      if (!event.ctrlKey && current.zoom > 1 && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        event.preventDefault();
+        updateView(constrain(current.zoom, current.x - event.deltaX * units, current.y));
+        return;
+      }
+      const delta = (event.ctrlKey ? -event.deltaY : event.deltaY) * units;
+      const zoom = clamp(current.zoom * Math.exp(clamp(delta, -200, 200) * 0.0025), 1, maxZoom);
+      if (zoom === current.zoom && !event.ctrlKey) return;
+      event.preventDefault();
+      updateView(zoomAround(current, zoom, svgPoint(element, event.clientX, event.clientY)));
+    }
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [maxZoom]);
+
+  function zoomBy(delta: number) {
+    const current = currentView.current;
+    updateView(zoomAround(current, clamp(current.zoom + delta, 1, maxZoom), center));
+  }
+
+  function centerMap() {
+    if (!location) {
+      updateView(initialView);
+      return;
+    }
+    const zoom = Math.max(view.zoom, 2.25);
+    updateView(constrain(zoom,
+      (center[0] - location[0]) * zoom,
+      (center[1] - location[1]) * zoom,
+    ));
   }
 
   return (
-    <div className="map-canvas">
+    <div className={campus ? 'map-canvas campus-map' : 'map-canvas'}>
       <svg
+        ref={svg}
         viewBox="0 0 800 600"
         aria-label={label}
-        style={{ touchAction: zoom > 1 ? 'none' : 'pan-y' }}
+        style={{ touchAction: view.zoom > 1 ? 'none' : 'pan-y' }}
         onPointerDown={(event) => {
           if (
-            zoom === 1 ||
+            view.zoom === 1 ||
             event.button !== 0 ||
+            !event.isPrimary ||
             (event.target as Element).closest('[role="button"]')
-          )
-            return;
+          ) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = {
-            x: event.clientX,
-            y: event.clientY,
-            left: pan.x,
-            top: pan.y,
+            point: svgPoint(event.currentTarget, event.clientX, event.clientY),
+            view,
+            pointer: event.pointerId,
           };
         }}
         onPointerMove={(event) => {
-          if (!drag.current) return;
-          const scale = Math.min(
-            event.currentTarget.clientWidth / 800,
-            event.currentTarget.clientHeight / 600,
-          );
-          const x =
-            drag.current.left + (event.clientX - drag.current.x) / scale;
-          const y = drag.current.top + (event.clientY - drag.current.y) / scale;
-          const limit = (value: number, max: number) =>
-            Math.max(-max, Math.min(value, max));
-          setPan({
-            x: limit(x, 400 * (zoom - 1)),
-            y: limit(y, 300 * (zoom - 1)),
-          });
+          const active = drag.current;
+          if (active?.pointer !== event.pointerId) return;
+          const [x, y] = svgPoint(event.currentTarget, event.clientX, event.clientY);
+          updateView(constrain(active.view.zoom,
+            active.view.x + x - active.point[0],
+            active.view.y + y - active.point[1],
+          ));
         }}
-        onLostPointerCapture={() => {
-          drag.current = null;
-        }}
+        onLostPointerCapture={() => { drag.current = null; }}
       >
         <g
-          transform={`translate(${400 + pan.x} ${300 + pan.y}) scale(${zoom}) translate(-400 -300)`}
+          transform={`translate(${400 + view.x} ${300 + view.y}) scale(${view.zoom}) translate(-400 -300)`}
         >
           {children}
         </g>
       </svg>
-      <div className="map-compass" title="Schematic north">
+      <div className="map-compass" title="North">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M10 2 16 16l-6-3-6 3z" fill="currentColor" />
         </svg>
         N
       </div>
       <div className="zoom-controls" aria-label="Map view controls">
-        <button
-          type="button"
-          disabled={zoom >= 2.5}
-          onClick={() => updateZoom(Math.min(zoom + 0.5, 2.5))}
-          aria-label="Zoom in"
-        >
+        <button type="button" disabled={view.zoom >= maxZoom}
+          onClick={() => zoomBy(0.5)} aria-label="Zoom in" title="Zoom in">
           <Plus size={18} />
         </button>
-        <button
-          type="button"
-          disabled={zoom === 1}
-          onClick={() => updateZoom(Math.max(zoom - 0.5, 1))}
-          aria-label="Zoom out"
-        >
+        <button type="button" disabled={view.zoom === 1}
+          onClick={() => zoomBy(-0.5)} aria-label="Zoom out" title="Zoom out">
           <Minus size={18} />
         </button>
-        <button
-          type="button"
-          onClick={() => updateZoom(1)}
-          aria-label="Reset map view"
-        >
+        <button type="button" onClick={centerMap}
+          aria-label={location ? 'Center on my location' : 'Reset map view'}
+          title={location ? 'Center on my location' : 'Reset map view'}>
           <Crosshair size={17} />
         </button>
       </div>
@@ -150,7 +201,14 @@ export function MapRoute({
     .join(' ');
   return (
     <g pointerEvents="none">
-      {route?.steps
+      {layer === 'campus' && route && (
+        <g className="campus-route">
+          {route.steps.filter(({ from, to }) => from.layer === 'campus' && to.layer === 'campus').map(({ from, to, edge }) => (
+            <line key={edge.id + from.id} x1={from.point[0]} y1={from.point[1]} x2={to.point[0]} y2={to.point[1]} />
+          ))}
+        </g>
+      )}
+      {layer !== 'campus' && route?.steps
         .filter((step) => step.from.layer === layer && step.to.layer === layer)
         .map(({ from, to, edge }) => {
           const line = {
@@ -191,8 +249,8 @@ export function MapRoute({
           }
         >
           {animation && <animateMotion path={path} dur="720ms" fill="freeze" />}
-          <circle r="23" fill="#9acf84" opacity=".43" />
-          <circle r="11" fill="#183f39" stroke="#fff" strokeWidth="4" />
+          <circle r="23" fill={layer === "campus" ? "#4e9fff" : "#9acf84"} opacity=".43" />
+          <circle r="11" fill={layer === "campus" ? "#1773e9" : "#183f39"} stroke="#fff" strokeWidth="4" />
         </g>
       )}
     </g>
