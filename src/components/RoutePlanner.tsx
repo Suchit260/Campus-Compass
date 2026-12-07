@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import {
+  Accessibility,
+  ChevronDown,
+  CloudRain,
+  LocateFixed,
+  MapPin,
+  Search,
+} from 'lucide-react';
+import { nodes, rooms, starts } from '../data/rvceGraphData';
+
+export function RoutePlanner({
+  start,
+  destination,
+  stepFree,
+  monsoon,
+  onStart,
+  onDestination,
+  onAccessibility,
+  onRain,
+}: {
+  start: string;
+  destination: string;
+  stepFree: boolean;
+  monsoon: boolean;
+  onStart: (id: string) => void;
+  onDestination: (id: string) => void;
+  onAccessibility: () => void;
+  onRain: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [query, setQuery] = useState('');
+  const matches = rooms.filter((room) =>
+    (room.id + ' ' + room.name + ' ' + room.category)
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  );
+
+  function choose(room: string) {
+    setEditing(false);
+    onDestination(room);
+  }
+
+  return (
+    <section className="card planner" aria-label="Plan your route">
+      <h2>Plan your route</h2>
+      <label className="field-label" htmlFor="route-start">
+        Starting point
+      </label>
+      <div className="field">
+        <LocateFixed size={17} />
+        <select
+          id="route-start"
+          value={start}
+          onChange={(event) => onStart(event.target.value)}
+        >
+          {starts.map((node) => (
+            <option value={node.id} key={node.id}>
+              {node.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={15} className="field-end" />
+      </div>
+      <label className="field-label" htmlFor="route-destination">
+        Destination
+      </label>
+      <div
+        className="search-field"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setEditing(false);
+        }}
+      >
+        <div className="field">
+          <MapPin size={17} />
+          <input
+            id="route-destination"
+            autoComplete="off"
+            value={editing ? query : nodes[destination].name}
+            placeholder="Search room code or name"
+            aria-expanded={editing}
+            aria-controls={editing ? 'destination-results' : undefined}
+            onFocus={() => {
+              setQuery('');
+              setEditing(true);
+            }}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setEditing(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setEditing(false);
+                event.currentTarget.blur();
+              }
+              if (event.key === 'Enter' && editing && matches.length) {
+                choose(matches[0].id);
+                event.currentTarget.blur();
+              }
+              if (event.key === 'ArrowDown' && editing && matches.length) {
+                event.preventDefault();
+                event.currentTarget
+                  .closest('.search-field')
+                  ?.querySelector<HTMLButtonElement>(
+                    '#destination-results button',
+                  )
+                  ?.focus();
+              }
+            }}
+          />
+          <Search size={16} className="field-end" />
+        </div>
+        {editing && (
+          <div id="destination-results" className="room-results">
+            {matches.map((room) => (
+              <button key={room.id} onClick={() => choose(room.id)}>
+                <strong>{room.id}</strong>
+                <span>{room.name}</span>
+              </button>
+            ))}
+            {matches.length === 0 && <p>No rooms match your search.</p>}
+          </div>
+        )}
+      </div>
+      <div className="room-chips" aria-label="Quick destinations">
+        {['CS-301', 'CS-302', 'CS-101', 'CS-001'].map((id) => (
+          <button
+            key={id}
+            title={nodes[id].name}
+            aria-pressed={id === destination}
+            onClick={() => choose(id)}
+          >
+            {id}
+          </button>
+        ))}
+      </div>
+      <div className="preferences">
+        <h3>Route preferences</h3>
+        <button aria-pressed={stepFree} onClick={onAccessibility}>
+          <Accessibility size={18} />
+          <span>Step-free access</span>
+          <span className="switch" aria-hidden="true" />
+        </button>
+        <button aria-pressed={monsoon} onClick={onRain}>
+          <CloudRain size={18} />
+          <span>Monsoon detour</span>
+          <span className="switch" aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}

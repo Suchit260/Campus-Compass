@@ -1,0 +1,14 @@
+{
+  "name": "NaviCamp | RVCE AIML",
+  "short_name": "NaviCamp",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5ed",
+  "theme_color": "#152b2b",
+  "icons": [
+    { "src": "./icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "./icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

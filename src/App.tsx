@@ -1,0 +1,780 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Check,
+  ChevronDown,
+  Clock3,
+  CodeXml,
+  Footprints,
+  Layers3,
+  Map,
+  MapPin,
+  Navigation,
+  Route,
+  ShieldAlert,
+  TriangleAlert,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from 'lucide-react';
+import { ArchitectureDrawer } from './components/ArchitectureDrawer';
+import { DemoSimulatorBar } from './components/DemoSimulatorBar';
+import { IndoorFloorPlan } from './components/IndoorFloorPlan';
+import { ObstacleReportModal } from './components/ObstacleReportModal';
+import { OutdoorCampusMap } from './components/OutdoorCampusMap';
+import { RoutePlanner } from './components/RoutePlanner';
+import { edges, floors, nodes, rooms } from './data/rvceGraphData';
+import type {
+  CrowdAlert,
+  FloorLevel,
+  Layer,
+  SensorTelemetry,
+} from './types/navigation';
+import { findRoute } from './utils/astarPathfinder';
+
+const tabs = [
+  { key: 'navigate', label: 'Navigate', icon: Navigation },
+  { key: 'floors', label: 'Floor Explorer', icon: Layers3 },
+  { key: 'alerts', label: 'Live Alerts', icon: Bell },
+  { key: 'system', label: 'System Specs', icon: CodeXml },
+] as const;
+type Tab = (typeof tabs)[number]['key'];
+const headings: Record<Tab, [title: string, description: string]> = {
+  navigate: [
+    'Find your way to AIML',
+    'Plan a route from Gate 1 to a room in the CSE & AIML block.',
+  ],
+  floors: [
+    'Explore the floors',
+    'Select a room in the CSE & AIML block to see its details or start a route.',
+  ],
+  alerts: [
+    'Live alerts',
+    'Report and resolve obstacles to update routes on this device.',
+  ],
+  system: [
+    'System specs',
+    'Inspect the offline graph, routing rules, and simulated floor readings.',
+  ],
+};
+const storageKey = 'navicamp.aiml.alerts.v1';
+const baselinePressure = 912.4;
+const initialTelemetry: SensorTelemetry = {
+  pressure: baselinePressure,
+  altitude: 0,
+  steps: 0,
+};
+const knownEdges = new Set(edges.map((edge) => edge.id));
+
+function loadAlerts(): CrowdAlert[] {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+    if (!Array.isArray(data)) return [];
+    return data.filter(
+      (alert) =>
+        alert &&
+        typeof alert.id === 'string' &&
+        typeof alert.title === 'string' &&
+        typeof alert.createdAt === 'number' &&
+        typeof alert.confirmations === 'number' &&
+        Array.isArray(alert.edgeIds) &&
+        alert.edgeIds.length > 0 &&
+        alert.edgeIds.every(
+          (id: unknown) => typeof id === 'string' && knownEdges.has(id),
+        ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function FloorSelector({
+  floor,
+  onChange,
+}: {
+  floor: FloorLevel;
+  onChange: (floor: FloorLevel) => void;
+}) {
+  return (
+    <div className="segmented" aria-label="Floor">
+      {floors.map((item) => (
+        <button
+          key={item.level}
+          title={item.name}
+          aria-pressed={floor === item.level}
+          onClick={() => onChange(item.level)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('navigate');
+  const [start, setStart] = useState('GATE_1');
+  const [destination, setDestination] = useState('CS-301');
+  const [stepFree, setStepFree] = useState(false);
+  const [monsoon, setMonsoon] = useState(false);
+  const [alerts, setAlerts] = useState(loadAlerts);
+  const [modal, setModal] = useState<'report' | 'inspector' | null>(null);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [demo, setDemo] = useState(true);
+  const [voice, setVoice] = useState(false);
+  const [positionIndex, setPositionIndex] = useState(0);
+  const [moveFrom, setMoveFrom] = useState(0);
+  const [manualLayer, setManualLayer] = useState<Layer | null>(null);
+  const [telemetry, setTelemetry] = useState(initialTelemetry);
+  const [handoff, setHandoff] = useState('');
+  const [directoryFloor, setDirectoryFloor] = useState<FloorLevel>(3);
+  const [selectedRoom, setSelectedRoom] = useState('CS-301');
+  const [offline, setOffline] = useState(
+    Boolean(navigator.serviceWorker?.controller),
+  );
+
+  const blocked = useMemo(
+    () => new Set(alerts.flatMap((alert) => alert.edgeIds)),
+    [alerts],
+  );
+  const preferences = useMemo(
+    () => ({ stepFree, monsoon, blocked }),
+    [stepFree, monsoon, blocked],
+  );
+  const route = useMemo(
+    () => findRoute(start, destination, preferences),
+    [start, destination, preferences],
+  );
+  const position = route.nodes[positionIndex];
+  const arriving = Boolean(
+    position && positionIndex === route.nodes.length - 1,
+  );
+  const step = route.steps[positionIndex];
+  const guidance = arriving
+    ? 'You have arrived at ' + position.name + '.'
+    : step?.instruction;
+  const layer = manualLayer ?? position?.layer ?? nodes[start].layer;
+  const movement =
+    demo && moveFrom < positionIndex
+      ? route.nodes.slice(moveFrom, positionIndex + 1)
+      : [];
+  const currentRoom = rooms.find((room) => room.id === selectedRoom)!;
+  const voiceSupported = 'speechSynthesis' in window;
+
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    if (!worker) return;
+    const update = () => setOffline(Boolean(worker.controller));
+    update();
+    worker.addEventListener('controllerchange', update);
+    return () => worker.removeEventListener('controllerchange', update);
+  }, []);
+
+  useEffect(() => {
+    if (!voice || !guidance || !voiceSupported || tab !== 'navigate') return;
+    const utterance = new SpeechSynthesisUtterance(guidance);
+    utterance.lang = 'en-IN';
+    speechSynthesis.speak(utterance);
+    return () => speechSynthesis.cancel();
+  }, [voice, guidance, voiceSupported, tab]);
+
+  function openTab(next: Tab) {
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
+
+  function reset() {
+    setPositionIndex(0);
+    setMoveFrom(0);
+    setManualLayer(null);
+    setTelemetry(initialTelemetry);
+    setHandoff('');
+  }
+
+  function goTo(id: string) {
+    setDestination(id);
+    reset();
+    if (tab !== 'navigate') openTab('navigate');
+  }
+
+  function saveReports(next: CrowdAlert[], routeChanged: boolean) {
+    setAlerts(next);
+    if (routeChanged) reset();
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setStorageWarning(false);
+    } catch {
+      setStorageWarning(true);
+    }
+  }
+
+  function confirmAlert(id: string) {
+    saveReports(
+      alerts.map((alert) =>
+        alert.id === id
+          ? { ...alert, confirmations: alert.confirmations + 1 }
+          : alert,
+      ),
+      false,
+    );
+  }
+
+  function report(title: string, edgeIds: string[]) {
+    const existing = alerts.find(
+      (alert) =>
+        alert.title === title && alert.edgeIds.join() === edgeIds.join(),
+    );
+    if (existing) confirmAlert(existing.id);
+    else {
+      const createdAt = Date.now();
+      saveReports(
+        [
+          {
+            id:
+              globalThis.crypto?.randomUUID?.() ??
+              createdAt + ':' + edgeIds.join('-'),
+            title,
+            edgeIds,
+            createdAt,
+            confirmations: 0,
+          },
+          ...alerts,
+        ],
+        true,
+      );
+    }
+    setModal(null);
+  }
+
+  let demoEnd = positionIndex + 1;
+  let action: string | undefined;
+  if (step) {
+    const from = step.from.layer;
+    const to = step.to.layer;
+    if (from === 'campus' && to === 'campus') {
+      while (
+        route.steps[demoEnd]?.to.layer === 'campus' &&
+        route.steps[demoEnd]?.from.layer === 'campus'
+      )
+        demoEnd++;
+      action = 'Walk outdoor path';
+    } else if (from === 'campus' || to === 'campus') {
+      action = 'Cross building entrance';
+    } else if (from !== to) {
+      while (route.steps[demoEnd]?.edge.kind === step.edge.kind) demoEnd++;
+      action = 'Simulate floor change';
+    } else {
+      while (route.steps[demoEnd]?.to.layer === from) demoEnd++;
+      action =
+        demoEnd === route.steps.length
+          ? 'Arrive at room'
+          : 'Walk indoor corridor';
+    }
+  }
+
+  function advance(end: number) {
+    if (!step || !position) return;
+    const next = route.nodes[end];
+    if (!next) return;
+    const elevation = (value: Layer) => (value === 'campus' ? 0 : value * 3.6);
+    const altitude =
+      telemetry.altitude + elevation(next.layer) - elevation(position.layer);
+    const steps = route.steps
+      .slice(positionIndex, end)
+      .reduce(
+        (total, item) =>
+          total +
+          (item.edge.kind === 'lift' ? 0 : Math.round(item.edge.meters / 0.72)),
+        0,
+      );
+    setTelemetry({
+      pressure: baselinePressure - altitude / 8.43,
+      altitude,
+      steps: telemetry.steps + steps,
+    });
+    setHandoff(
+      position.layer === 'campus' && next.layer !== 'campus'
+        ? 'Entrance crossed. Switched to the indoor map.'
+        : position.layer !== 'campus' && next.layer === 'campus'
+          ? 'Exited the block. Switched to the campus map.'
+          : '',
+    );
+    setMoveFrom(positionIndex);
+    setPositionIndex(end);
+    setManualLayer(null);
+  }
+
+  const nav = (className: string) => (
+    <nav className={className} aria-label="Main navigation">
+      {tabs.map(({ key, label, icon: Icon }) => (
+        <button
+          key={key}
+          aria-current={tab === key ? 'page' : undefined}
+          onClick={() => openTab(key)}
+        >
+          <Icon size={19} />
+          <span>{label}</span>
+          {key === 'alerts' && alerts.length > 0 && (
+            <span className="nav-count" aria-label={alerts.length + ' active'}>
+              {alerts.length}
+            </span>
+          )}
+        </button>
+      ))}
+    </nav>
+  );
+
+  return (
+    <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="header">
+        <div className="header-inner">
+          <button
+            className="brand"
+            onClick={() => openTab('navigate')}
+            aria-label="NaviCamp home"
+          >
+            <span className="brand-mark">
+              <Navigation size={21} fill="currentColor" />
+            </span>
+            <span>
+              <strong>NaviCamp</strong>
+              <small>RVCE BENGALURU</small>
+            </span>
+          </button>
+          {nav('desktop-nav')}
+          <div className="header-actions">
+            <span
+              className="offline-status"
+              role="status"
+              aria-label={offline ? 'Offline ready' : 'Local graph'}
+            >
+              <WifiOff size={16} />
+              <span>{offline ? 'Offline ready' : 'Local graph'}</span>
+            </span>
+            {voiceSupported && (
+              <button
+                className="button button-icon button-outline-light"
+                aria-label="Voice guidance"
+                aria-pressed={voice}
+                title="Voice guidance"
+                onClick={() => setVoice(!voice)}
+              >
+                {voice ? <Volume2 size={17} /> : <VolumeX size={17} />}
+              </button>
+            )}
+            <button
+              className="button button-outline-light demo-toggle"
+              aria-pressed={demo}
+              onClick={() => {
+                setDemo(!demo);
+                setMoveFrom(positionIndex);
+              }}
+            >
+              <span className="switch" aria-hidden="true" /> Demo
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="shell" id="main">
+        <div className="page-heading">
+          <span className="page-location">
+            <MapPin size={14} /> CSE &amp; AIML BLOCK
+          </span>
+          <h1>{headings[tab][0]}</h1>
+          <p>{headings[tab][1]}</p>
+        </div>
+
+        {tab === 'navigate' && (
+          <div className="navigate-layout">
+            <RoutePlanner
+              start={start}
+              destination={destination}
+              stepFree={stepFree}
+              monsoon={monsoon}
+              onStart={(id) => {
+                setStart(id);
+                reset();
+              }}
+              onDestination={goTo}
+              onAccessibility={() => {
+                setStepFree(!stepFree);
+                reset();
+              }}
+              onRain={() => {
+                setMonsoon(!monsoon);
+                reset();
+              }}
+            />
+
+            <section className="card map-panel" aria-label="Route map">
+              <div className="map-header">
+                <div className="card-heading">
+                  <span className="card-icon">
+                    <Map size={19} />
+                  </span>
+                  <div>
+                    <h2>{layer === 'campus' ? 'Campus map' : 'Indoor plan'}</h2>
+                    <p>
+                      {layer === 'campus'
+                        ? 'Gate 1 to CSE & AIML'
+                        : floors[layer].name + ' · CSE & AIML'}
+                    </p>
+                  </div>
+                </div>
+                <div className="segmented" aria-label="Map layer">
+                  <button
+                    aria-pressed={layer === 'campus'}
+                    onClick={() => setManualLayer('campus')}
+                  >
+                    Outdoor
+                  </button>
+                  <button
+                    aria-pressed={layer !== 'campus'}
+                    onClick={() => {
+                      const preferred = position?.layer;
+                      const target = nodes[destination].layer;
+                      setManualLayer(
+                        preferred !== undefined && preferred !== 'campus'
+                          ? preferred
+                          : target === 'campus'
+                            ? 0
+                            : target,
+                      );
+                    }}
+                  >
+                    Indoor
+                  </button>
+                </div>
+              </div>
+              {layer !== 'campus' && (
+                <div className="floor-controls">
+                  <FloorSelector floor={layer} onChange={setManualLayer} />
+                </div>
+              )}
+              {layer === 'campus' ? (
+                <OutdoorCampusMap
+                  route={route}
+                  blocked={blocked}
+                  position={position}
+                  movement={movement}
+                />
+              ) : (
+                <IndoorFloorPlan
+                  key={layer}
+                  floor={layer}
+                  route={route}
+                  position={position}
+                  movement={movement}
+                  selected={route.nodes.at(-1)?.id}
+                />
+              )}
+              <div className="map-legend">
+                <span>
+                  <i className="legend-route" /> Route
+                </span>
+                <span>
+                  <i className="legend-position" />{' '}
+                  {demo ? 'Simulated position' : 'Current step'}
+                </span>
+                <span className="map-note">Schematic map</span>
+              </div>
+              {demo && (
+                <DemoSimulatorBar
+                  telemetry={telemetry}
+                  action={action}
+                  onAdvance={() => advance(demoEnd)}
+                  onReset={reset}
+                />
+              )}
+            </section>
+
+            <section className="card directions" aria-label="Directions">
+              <div className="card-heading">
+                <span className="card-icon">
+                  <Route size={19} />
+                </span>
+                <div>
+                  <h2>Route guidance</h2>
+                  <p>{route.nodes.at(-1)?.name ?? nodes[destination].name}</p>
+                </div>
+              </div>
+              {route.warning && (
+                <p role="status" className="warning">
+                  <TriangleAlert size={17} />
+                  {route.warning}
+                </p>
+              )}
+              {route.nodes.length > 0 && (
+                <div className="route-stats">
+                  <span>
+                    <Footprints size={16} /> {route.distanceMeters} m
+                  </span>
+                  <span>
+                    <Clock3 size={16} /> {route.minutes} min
+                  </span>
+                </div>
+              )}
+              <div className="next-direction" aria-live="polite">
+                <small>
+                  {arriving ? 'ARRIVED' : (step?.edge.landmark ?? 'DIRECTION')}
+                </small>
+                <p>{guidance ?? 'No route available.'}</p>
+                {handoff && <p className="handoff">{handoff}</p>}
+              </div>
+              {!demo && step && (
+                <button
+                  className="button button-primary"
+                  onClick={() => advance(positionIndex + 1)}
+                >
+                  Next step <ArrowRight size={16} />
+                </button>
+              )}
+              {route.steps.length > 0 && (
+                <details>
+                  <summary>
+                    All directions <ChevronDown size={16} />
+                  </summary>
+                  <ol>
+                    {route.steps.map((item, index) => (
+                      <li
+                        key={item.edge.id + item.from.id}
+                        aria-current={
+                          index === positionIndex ? 'step' : undefined
+                        }
+                      >
+                        {item.instruction}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+            </section>
+          </div>
+        )}
+
+        {tab === 'floors' && (
+          <div className="explore-layout">
+            <section className="card map-panel">
+              <div className="map-header">
+                <div className="card-heading">
+                  <span className="card-icon">
+                    <Layers3 size={18} />
+                  </span>
+                  <div>
+                    <h2>CSE &amp; AIML floor plan</h2>
+                    <p>{floors[directoryFloor].name} · Schematic map</p>
+                  </div>
+                </div>
+                <FloorSelector
+                  floor={directoryFloor}
+                  onChange={(level) => {
+                    setDirectoryFloor(level);
+                    setSelectedRoom(
+                      rooms.find((room) => room.floor === level)!.id,
+                    );
+                  }}
+                />
+              </div>
+              <IndoorFloorPlan
+                key={directoryFloor}
+                floor={directoryFloor}
+                onSelect={setSelectedRoom}
+                selected={selectedRoom}
+              />
+            </section>
+            <section className="card content-card">
+              <h2>Room directory</h2>
+              <div className="room-list">
+                {rooms
+                  .filter((room) => room.floor === directoryFloor)
+                  .map((room) => (
+                    <button
+                      key={room.id}
+                      aria-pressed={room.id === selectedRoom}
+                      onClick={() => setSelectedRoom(room.id)}
+                    >
+                      <span>
+                        <strong>{room.id}</strong>
+                        <small>{room.name}</small>
+                      </span>
+                      <ArrowRight size={16} />
+                    </button>
+                  ))}
+              </div>
+              <div className="selected-room">
+                <span>{currentRoom.category}</span>
+                <h3>{currentRoom.name}</h3>
+                <button
+                  className="button button-primary"
+                  onClick={() => goTo(currentRoom.id)}
+                >
+                  Navigate here <ArrowUpRight size={17} />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {tab === 'alerts' && (
+          <section className="card content-card report-card">
+            <div className="report-head">
+              <div className="card-heading">
+                <span className="card-icon alert-icon">
+                  <ShieldAlert size={20} />
+                </span>
+                <div>
+                  <h2>Active reports</h2>
+                  <p>
+                    {alerts.length} {alerts.length === 1 ? 'report' : 'reports'}{' '}
+                    on this device
+                  </p>
+                </div>
+              </div>
+              <button
+                className="button button-danger"
+                onClick={() => setModal('report')}
+              >
+                <TriangleAlert size={17} /> Report obstacle
+              </button>
+            </div>
+            {storageWarning && (
+              <p role="status" className="warning">
+                Storage is unavailable. Reports will last until you reload.
+              </p>
+            )}
+            {alerts.length === 0 && (
+              <p className="empty">
+                <Check size={18} /> No active obstacles.
+              </p>
+            )}
+            {alerts.map((alert) => (
+              <article key={alert.id} className="alert-row">
+                <div>
+                  <h3>{alert.title}</h3>
+                  <p>
+                    {new Date(alert.createdAt).toLocaleString()} ·{' '}
+                    {alert.confirmations}{' '}
+                    {alert.confirmations === 1
+                      ? 'confirmation'
+                      : 'confirmations'}
+                  </p>
+                </div>
+                <div>
+                  <button
+                    className="button button-secondary"
+                    onClick={() => confirmAlert(alert.id)}
+                  >
+                    Confirm (+1)
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    onClick={() =>
+                      saveReports(
+                        alerts.filter((item) => item.id !== alert.id),
+                        true,
+                      )
+                    }
+                  >
+                    Mark resolved
+                  </button>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+
+        {tab === 'system' && (
+          <div className="spec-grid">
+            <section className="card content-card">
+              <div className="card-heading">
+                <span className="card-icon">
+                  <Layers3 size={19} />
+                </span>
+                <div>
+                  <h2>Dual-layer vector graph</h2>
+                  <p>One campus approach and four indoor floors</p>
+                </div>
+              </div>
+              <div className="spec-counts">
+                <div>
+                  <strong>{Object.keys(nodes).length}</strong>
+                  <span>Nodes</span>
+                </div>
+                <div>
+                  <strong>{edges.length}</strong>
+                  <span>Edges</span>
+                </div>
+              </div>
+              <p>
+                A* searches the connected map. Step-free routing removes stair
+                edges, and monsoon mode gives uncovered footpaths a 3.5× routing
+                penalty.
+              </p>
+              <button
+                className="button button-secondary"
+                onClick={() => setModal('inspector')}
+              >
+                <CodeXml size={17} /> Open graph inspector
+              </button>
+            </section>
+            <section className="card content-card">
+              <div className="card-heading">
+                <span className="card-icon">
+                  <Activity size={19} />
+                </span>
+                <div>
+                  <h2>Floor simulation</h2>
+                  <p>Relative altitude and pressure</p>
+                </div>
+              </div>
+              <div className="formula">Δh ≈ −8.43 × ΔP</div>
+              <p>
+                The simulator displays relative altitude in metres, pressure in
+                hPa, and an estimated step count as you move through the route.
+                You can also select a floor manually.
+              </p>
+            </section>
+            <section className="card content-card">
+              <div className="card-heading">
+                <span className="card-icon">
+                  <WifiOff size={19} />
+                </span>
+                <div>
+                  <h2>Offline access</h2>
+                  <p>Built-in map and routing data</p>
+                </div>
+              </div>
+              <p>
+                After a successful first load, the service worker caches the
+                app. Maps, room search, routes, and device-local reports work
+                offline. Voice guidance depends on the browser’s voices.
+              </p>
+              <p>
+                Plans and distances are schematic. Check posted signs on campus.
+              </p>
+            </section>
+          </div>
+        )}
+      </main>
+
+      {nav('mobile-nav')}
+      {modal === 'report' && (
+        <ObstacleReportModal close={() => setModal(null)} report={report} />
+      )}
+      {modal === 'inspector' && (
+        <ArchitectureDrawer
+          close={() => setModal(null)}
+          route={route}
+          preferences={preferences}
+        />
+      )}
+    </>
+  );
+}
