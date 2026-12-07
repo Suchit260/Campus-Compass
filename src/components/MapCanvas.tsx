@@ -36,11 +36,13 @@ export function MapCanvas({
   children,
   campus = false,
   location,
+  follow = false,
 }: {
   label: string;
   children: ReactNode;
   campus?: boolean;
   location?: Point;
+  follow?: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState(initialView);
@@ -80,6 +82,16 @@ export function MapCanvas({
     const current = currentView.current;
     updateView(zoomAround(current, clamp(current.zoom + delta, 1, maxZoom), center));
   }
+
+  useEffect(() => {
+    if (!campus) return;
+    if (follow && location) {
+      const zoom = 2.5;
+      updateView(constrain(zoom, (400 - location[0]) * zoom, (300 - location[1]) * zoom));
+    } else if (!follow) {
+      updateView(initialView);
+    }
+  }, [campus, follow, location?.[0], location?.[1]]);
 
   function centerMap() {
     if (!location) {
@@ -125,7 +137,7 @@ export function MapCanvas({
         }}
         onLostPointerCapture={() => { drag.current = null; }}
       >
-        <g
+        <g className={follow ? "following-camera" : undefined}
           transform={`translate(${400 + view.x} ${300 + view.y}) scale(${view.zoom}) translate(-400 -300)`}
         >
           {children}

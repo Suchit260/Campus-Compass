@@ -1,3 +1,4 @@
+import { JourneyHome } from './components/JourneyHome';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -39,6 +40,7 @@ import { findRoute, liveCampusInstruction, matchCampusPosition } from './utils/a
 import { useCampusLocation } from './utils/useCampusLocation';
 
 const tabs = [
+  { key: 'home', label: 'Home', icon: Map },
   { key: 'navigate', label: 'Navigate', icon: Navigation },
   { key: 'floors', label: 'Floor Explorer', icon: Layers3 },
   { key: 'alerts', label: 'Live Alerts', icon: Bell },
@@ -46,6 +48,7 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]['key'];
 const headings: Record<Tab, [title: string, description: string]> = {
+  home: ['', ''],
   navigate: [
     'Find your way to AIML',
     'Walking routes across RVCE, Bengaluru and indoor plans for the AIML block.',
@@ -119,7 +122,7 @@ function FloorSelector({
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('navigate');
+  const [tab, setTab] = useState<Tab>('home');
   const [start, setStart] = useState('GATE_1');
   const [destination, setDestination] = useState('CS-301');
   const [stepFree, setStepFree] = useState(false);
@@ -380,7 +383,7 @@ export default function App() {
         <div className="header-inner">
           <button
             className="brand"
-            onClick={() => openTab('navigate')}
+            onClick={() => openTab('home')}
             aria-label="NaviCamp home"
           >
             <img className="brand-mark" src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />
@@ -404,14 +407,20 @@ export default function App() {
         </div>
       </header>
 
-      <main className="shell" id="main">
+      <div className="journey-aurora" aria-hidden="true" />
+      <main className="shell" id="main" onPointerMove={(event) => {
+        document.documentElement.style.setProperty('--cursor-x', (event.clientX / window.innerWidth * 100) + '%');
+        document.documentElement.style.setProperty('--cursor-y', (event.clientY / window.innerHeight * 100) + '%');
+      }}>
+        {tab === 'home' && <JourneyHome route={findRoute('GATE_1', 'CS-301', preferences)} onExplore={() => openTab('navigate')} onFloors={() => openTab('floors')} />}
+        {tab !== 'home' && (
         <div className="page-heading">
           <span className="page-location">
             <MapPin size={14} /> CSE &amp; AIML BLOCK
           </span>
           <h1>{headings[tab][0]}</h1>
           <p>{headings[tab][1]}</p>
-        </div>
+        </div>)}
 
         {tab === 'navigate' && (
           <div className="navigate-layout">
