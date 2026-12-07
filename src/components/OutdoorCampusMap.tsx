@@ -1,5 +1,5 @@
 import { CampusScene } from './CampusScene';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { nodes, edges } from '../data/rvceGraphData';
 import {
   bearing, campus, campusPoints, isOnMap, pixelsPerMeter, polygonPoints, project,
@@ -53,6 +53,7 @@ export function OutdoorCampusMap({
     from.layer === 'campus' && to.layer === 'campus' && edge.meters > 10,
   ) : undefined;
   const avatar = fix?.point ?? (position?.layer === 'campus' ? position.point : undefined);
+  const sceneMovement = useMemo(() => movement?.filter(node => node.layer === 'campus').map(node => node.point), [movement]);
   const walkingPath = !window.matchMedia('(prefers-reduced-motion: reduce)').matches && movement?.length && movement.every(node => node.layer === 'campus')
     ? movement.map((node, index) => (index ? 'L' : 'M') + node.point.join(' ')).join(' ') : undefined;
   const [gateX, gateY] = nodes.GATE_1.point;
@@ -65,7 +66,7 @@ export function OutdoorCampusMap({
     </div>
     <div className="immersive-navigation">
     {!flatOnly && <div className="walking-window">
-      <CampusScene point={avatar} route={route} movement={movement?.filter(node => node.layer === 'campus').map(node => node.point)} heading={fix?.heading} />
+      <CampusScene point={avatar} route={route} movement={sceneMovement} heading={fix?.heading} />
       <span className="walking-view-label">Walking view <small>Drag to look around</small></span>
     </div>}
     <aside className="overview-window" aria-label="Two-dimensional campus overview">

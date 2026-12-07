@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { campus, campusPoints, project } from '../data/campusCoordinates';
 import type { Point, RouteResult } from '../types/navigation';
 
@@ -16,10 +17,13 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: story }); }
     catch { setFailed(true); return; }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    // Keep large laptop displays from multiplying the GPU workload.
+    let quality = 1;
+    const resolution = () => Math.min(devicePixelRatio, 1.5, Math.sqrt(1_400_000 / Math.max(1, container.clientWidth * container.clientHeight))) * quality;
+    renderer.setPixelRatio(resolution());
     renderer.setClearColor(0x0c1930, story ? 0 : 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = story;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
@@ -37,9 +41,13 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     sun.shadow.normalBias=.03;
     scene.add(sun);
     const materials: THREE.Material[] = [];
+    const materialCache = new Map<string, THREE.MeshStandardMaterial>();
     const mat = (color: number, metalness = .1) => {
+      const key = color + ':' + metalness;
+      const existing = materialCache.get(key);
+      if (existing) return existing;
       const material = new THREE.MeshStandardMaterial({ color, roughness: .55, metalness });
-      materials.push(material); return material;
+      materials.push(material); materialCache.set(key, material); return material;
     };
     const blue = mat(0x3287ef, .35), dark = mat(0x152b48), skin = mat(0xe7b492), white = mat(0xd1e2ed);
     function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) {
@@ -105,6 +113,31 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       for(const way of campus.ways) for(let i=1;i<way.nodes.length;i++)
         segment(vector(campusPoints[way.nodes[i-1]],.04),vector(campusPoints[way.nodes[i]],.04),way.kind==='road'?1.8:.7,roadMaterial,scene);
     }
+    // Batch static architecture and roads by material; the avatar stays animated.
+    const staticGroups = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const object of scene.children) {
+      if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) continue;
+      const group = staticGroups.get(object.material) ?? [];
+      group.push(object);
+      staticGroups.set(object.material, group);
+    }
+    for (const [material, objects] of staticGroups) {
+      if (objects.length < 2) continue;
+      const geometries = objects.map(object => {
+        object.updateMatrix();
+        const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+        return geometry.applyMatrix4(object.matrix);
+      });
+      const combined = mergeGeometries(geometries);
+      geometries.forEach(geometry => geometry.dispose());
+      if (!combined) continue;
+      objects.forEach(object => { scene.remove(object); object.geometry.dispose(); });
+      const batch = new THREE.Mesh(combined, material);
+      batch.castShadow = objects.some(object => object.castShadow);
+      batch.receiveShadow = objects.some(object => object.receiveShadow);
+      batch.matrixAutoUpdate = false;
+      scene.add(batch);
+    }
     const storyGuide = new THREE.Group();
     if (story) {
       scene.add(storyGuide);
@@ -117,9 +150,12 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     let visible=true, frame=0, previous=performance.now();
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;});observer.observe(container);
-    const resize=new ResizeObserver(()=>{const width=container.clientWidth,height=container.clientHeight;renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();});resize.observe(container);
+    const resize=new ResizeObserver(()=>{const width=container.clientWidth,height=container.clientHeight;if (!width || !height) return;renderer.setPixelRatio(resolution());renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();});resize.observe(container);
     const target = new THREE.Vector3();
     let initialized=false;
+    let sampleTime=0, sampleFrames=0;
+    const position=new THREE.Vector3(), forward=new THREE.Vector3(), desired=new THREE.Vector3(), look=new THREE.Vector3();
+    const upAxis=new THREE.Vector3(0,1,0);
     let yaw=0, zoom=1, dragX:number|undefined;
     const down=(event:PointerEvent)=>{dragX=event.clientX;renderer.domElement.setPointerCapture(event.pointerId);};
     const move=(event:PointerEvent)=>{if(dragX===undefined)return;yaw+=(event.clientX-dragX)*.004;dragX=event.clientX;};
@@ -128,8 +164,19 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('lostpointercapture',up);renderer.domElement.addEventListener('wheel',wheel,{passive:false});
     function animate(now:number) {
       frame=requestAnimationFrame(animate);
-      const dt=Math.min((now-previous)/1000,.05);previous=now;
+      const elapsed=(now-previous)/1000;
+      const dt=Math.min(elapsed,.05);previous=now;
       if(!visible||document.hidden)return;
+      // Reduce resolution gradually when sustained frame times exceed the budget.
+      // Ignore tab transitions and long stalls so they do not lower quality.
+      if (elapsed > 0 && elapsed < .15) { sampleTime += elapsed; sampleFrames++; }
+      if (sampleTime >= 3) {
+        if (sampleTime / sampleFrames > 1/42 && quality > .65) {
+          quality = Math.max(.65, quality - .1);
+          renderer.setPixelRatio(resolution());
+        }
+        sampleTime=0; sampleFrames=0;
+      }
       const time=now/1000;
       if(story) {
         const phase=time%16;
@@ -150,8 +197,9 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
         if(state.movement!==lastMovement) {
           travel=(state.movement??[]).map(p=>vector(p));travelled=0;lastMovement=state.movement;
         }
-        const position=vector(state.point??state.route?.outdoorPath[0]?.point??[400,300]);
-        let forward=new THREE.Vector3(0,0,-1);
+        const point=state.point??state.route?.outdoorPath[0]?.point??[400,300];
+        position.set(point[0]-400,0,point[1]-300);
+        forward.set(0,0,-1);
         if(travel.length>1&&!reduced.matches) {
           travelled+=dt*18;
           let remaining=travelled;
@@ -167,9 +215,9 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
           if(next)forward.copy(vector(next.to.point)).sub(vector(next.from.point)).normalize();
         }
         person.position.copy(position);person.rotation.y=Math.atan2(forward.x,forward.z);
-        forward.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
-        const desired=position.clone().addScaledVector(forward,-4.2).add(new THREE.Vector3(0,3.1,0));
-        const look=position.clone().addScaledVector(forward,16).add(new THREE.Vector3(0,2,0));
+        forward.applyAxisAngle(upAxis,yaw);
+        desired.copy(position).addScaledVector(forward,-4.2); desired.y+=3.1;
+        look.copy(position).addScaledVector(forward,16); look.y+=2;
         if(!initialized||reduced.matches){camera.position.copy(desired);target.copy(look);initialized=true;}
         else{camera.position.lerp(desired,1-Math.exp(-dt*5));target.lerp(look,1-Math.exp(-dt*5));}
         camera.lookAt(target);
