@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Accessibility,
   ChevronDown,
@@ -28,6 +28,7 @@ export function RoutePlanner({
   onAccessibility: () => void;
   onRain: () => void;
 }) {
+  const search = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
   const matches = rooms.filter((room) =>
@@ -35,6 +36,24 @@ export function RoutePlanner({
       .toLowerCase()
       .includes(query.toLowerCase().trim()),
   );
+
+  useEffect(() => {
+    const input = search.current;
+    if (!editing && input && document.activeElement === input) {
+      input.select();
+    }
+  }, [editing]);
+
+  function openSearch() {
+    if (editing) return;
+    setQuery('');
+    setEditing(true);
+  }
+
+  function closeSearch() {
+    search.current?.focus();
+    setEditing(false);
+  }
 
   function choose(room: string) {
     setEditing(false);
@@ -71,41 +90,45 @@ export function RoutePlanner({
           if (!event.currentTarget.contains(event.relatedTarget))
             setEditing(false);
         }}
+        onKeyDown={(event) => {
+          if (editing && event.key === 'Escape') {
+            event.preventDefault();
+            closeSearch();
+          }
+        }}
       >
         <div className="field">
           <MapPin size={17} />
           <input
             id="route-destination"
+            ref={search}
             autoComplete="off"
             value={editing ? query : nodes[destination].name}
             placeholder="Search room code or name"
             aria-expanded={editing}
             aria-controls={editing ? 'destination-results' : undefined}
-            onFocus={() => {
-              setQuery('');
-              setEditing(true);
-            }}
+            onFocus={openSearch}
+            onClick={openSearch}
             onChange={(event) => {
               setQuery(event.target.value);
               setEditing(true);
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setEditing(false);
-                event.currentTarget.blur();
-              }
               if (event.key === 'Enter' && editing && matches.length) {
                 choose(matches[0].id);
-                event.currentTarget.blur();
               }
-              if (event.key === 'ArrowDown' && editing && matches.length) {
+              if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                event.currentTarget
-                  .closest('.search-field')
-                  ?.querySelector<HTMLButtonElement>(
-                    '#destination-results button',
-                  )
-                  ?.focus();
+                if (editing) {
+                  event.currentTarget
+                    .closest('.search-field')
+                    ?.querySelector<HTMLButtonElement>(
+                      '#destination-results button',
+                    )
+                    ?.focus();
+                } else {
+                  openSearch();
+                }
               }
             }}
           />
@@ -114,7 +137,14 @@ export function RoutePlanner({
         {editing && (
           <div id="destination-results" className="room-results">
             {matches.map((room) => (
-              <button key={room.id} onClick={() => choose(room.id)}>
+              <button
+                key={room.id}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  search.current?.focus();
+                  choose(room.id);
+                }}
+              >
                 <strong>{room.id}</strong>
                 <span>{room.name}</span>
               </button>
