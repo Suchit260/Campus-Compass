@@ -78,8 +78,8 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       const texture=new THREE.CanvasTexture(labelCanvas);
       const bubbleMaterial=new THREE.SpriteMaterial({map:texture,transparent:true});materials.push(bubbleMaterial);
       const bubble=new THREE.Sprite(bubbleMaterial);bubble.position.set(0,3.6,0);bubble.scale.set(1.1,1.1,1);person.add(bubble);
-      person.scale.setScalar(1.25);
-      camera.position.set(13,10,18);camera.lookAt(0,1,0);
+      person.scale.setScalar(1.6);
+      camera.position.set(10,7,13);camera.lookAt(0,1,0);
     } else {
       const ground=mesh(new THREE.PlaneGeometry(1400,1400),mat(0x233c48),scene,0,-.08,0);ground.rotation.x=-Math.PI/2;
       for(const building of campus.buildings) {
@@ -122,9 +122,10 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       if(story) {
         const phase=time%14;
         storyGuide.visible=reduced.matches||phase>9;
+        person.children.filter(child=>child instanceof THREE.Sprite).forEach(child=>{child.visible=phase<9;});
         person.position.set(reduced.matches?0:phase>9?0:Math.sin(time*.55)*1.8,0,reduced.matches?0:phase>9?2-(phase-9)*1.2:Math.cos(time*.45));
-        person.rotation.y=reduced.matches?0:phase<9?Math.sin(time*.8)*1.2:Math.PI*.7;
-        if(!reduced.matches) {camera.position.x=13+Math.sin(time*.15)*1.4;camera.lookAt(0,1,0);}
+        person.rotation.y=reduced.matches?0:phase<9?Math.sin(time*1.1)*1.2:Math.PI;
+        if(!reduced.matches) {camera.position.x=10+Math.sin(time*.25)*1.8;camera.lookAt(0,1,0);}
       } else {
         const state=current.current;
         if(state.route!==lastRoute) {

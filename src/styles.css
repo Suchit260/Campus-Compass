@@ -1382,3 +1382,10 @@ body { background:#080f20; }
   .shell {padding-bottom:30px;}
 }
 @media(prefers-reduced-motion:reduce) { .particle-gradient,.story-path i {animation:none;} }
+
+.story-opening { grid-template-columns:.85fr 1.35fr; }
+.story-scene { height:650px; }
+.story-stage { margin-inline:-20px; }
+.demo-buttons { flex-wrap:wrap; }
+.demo-buttons > .button-primary { flex-basis:100%; }
+@media(max-width:700px) { .story-opening {grid-template-columns:1fr;} .story-scene {height:440px;} .story-stage {margin-inline:-10px;} }

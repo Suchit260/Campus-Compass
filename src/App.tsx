@@ -132,6 +132,7 @@ export default function App() {
   const [modal, setModal] = useState<'report' | 'inspector' | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
   const [demo, setDemo] = useState(true);
+  const [autoWalk, setAutoWalk] = useState(false);
   const [voice, setVoice] = useState(false);
   const [gps, setGps] = useState(false);
   const { fix, error: locationError } = useCampusLocation(gps);
@@ -212,6 +213,7 @@ export default function App() {
   }
 
   function reset() {
+    setAutoWalk(false);
     setPositionIndex(0);
     setMoveFrom(0);
     setManualLayer(null);
@@ -322,6 +324,15 @@ export default function App() {
           : 'Walk indoor corridor';
     }
   }
+
+  useEffect(() => {
+    if (!autoWalk || !demo || gps || tab !== 'navigate') return;
+    if (arriving) { setAutoWalk(false); return; }
+    const previous = route.steps[positionIndex - 1];
+    const duration = previous ? Math.max(1000, previous.edge.meters / 18 * 1000 + 150) : 200;
+    const timer = window.setTimeout(() => advance(positionIndex + 1), duration);
+    return () => window.clearTimeout(timer);
+  }, [autoWalk, demo, gps, tab, positionIndex, route, arriving]);
 
   function advance(end: number) {
     if (!step || !position) return;
@@ -553,6 +564,11 @@ export default function App() {
                   telemetry={telemetry}
                   action={action}
                   onAdvance={() => advance(demoEnd)}
+                  running={autoWalk}
+                  onPlay={() => {
+                    if (arriving) reset();
+                    setAutoWalk(true);
+                  }}
                   onReset={reset}
                 />
               )}

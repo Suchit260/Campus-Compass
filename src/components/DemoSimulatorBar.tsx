@@ -6,11 +6,15 @@ export function DemoSimulatorBar({
   action,
   onAdvance,
   onReset,
+  running,
+  onPlay,
 }: {
   telemetry: SensorTelemetry;
   action?: string;
   onAdvance: () => void;
   onReset: () => void;
+  running: boolean;
+  onPlay: () => void;
 }) {
   const altitude = telemetry.altitude;
   return (
@@ -42,10 +46,13 @@ export function DemoSimulatorBar({
         </div>
       </dl>
       <div className="demo-buttons">
+        <button className="button button-primary" onClick={onPlay} disabled={running}>
+          {running ? 'Walking to your destination...' : 'Play full journey'}
+        </button>
         <button
           className="button button-light"
           onClick={onAdvance}
-          disabled={!action}
+          disabled={!action || running}
         >
           {action ?? 'Route complete'} {action && <ArrowRight size={16} />}
         </button>
