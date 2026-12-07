@@ -19,13 +19,23 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     renderer.setClearColor(0x0c1930, story ? 0 : 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     if (!story) scene.fog = new THREE.Fog(0x0c1930, 95, 360);
     const camera = new THREE.PerspectiveCamera(58, 1, .1, 1200);
     scene.add(new THREE.HemisphereLight(0xc8eaff, 0x384c64, 2.5));
     const sun = new THREE.DirectionalLight(0xffe4c2, 3);
-    sun.position.set(-30, 70, 40); scene.add(sun);
+    sun.position.set(-30, 70, 40);
+    sun.castShadow = story;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.camera.left=-18;sun.shadow.camera.right=18;
+    sun.shadow.camera.top=18;sun.shadow.camera.bottom=-18;
+    sun.shadow.normalBias=.03;
+    scene.add(sun);
     const materials: THREE.Material[] = [];
     const mat = (color: number, metalness = .1) => {
       const material = new THREE.MeshStandardMaterial({ color, roughness: .55, metalness });
@@ -33,12 +43,12 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     };
     const blue = mat(0x3287ef, .35), dark = mat(0x152b48), skin = mat(0xe7b492), white = mat(0xd1e2ed);
     function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) {
-      const object = new THREE.Mesh(geometry, material); object.position.set(x,y,z); parent.add(object); return object;
+      const object = new THREE.Mesh(geometry, material); object.position.set(x,y,z); object.castShadow=true;object.receiveShadow=true;parent.add(object); return object;
     }
     const person = new THREE.Group(); scene.add(person);
-    mesh(new THREE.CapsuleGeometry(.42,.65,6,12),blue,person,0,1.55,0);
-    const head = mesh(new THREE.SphereGeometry(.36,20,14),skin,person,0,2.5,0);
-    mesh(new THREE.SphereGeometry(.37,16,10,0,Math.PI*2,0,Math.PI*.48),dark,head,0,.03,0);
+    mesh(new THREE.CapsuleGeometry(.32,.75,8,16),blue,person,0,1.55,0);
+    const head = mesh(new THREE.SphereGeometry(.29,24,20),skin,person,0,2.5,0);
+    mesh(new THREE.SphereGeometry(.30,20,16,0,Math.PI*2,0,Math.PI*.48),dark,head,0,.03,0);
     const legs = [-1,1].map(side => mesh(new THREE.CapsuleGeometry(.15,.65,4,8),dark,person,side*.23,.55,0));
     const arms = [-1,1].map(side => mesh(new THREE.CapsuleGeometry(.12,.65,4,8),blue,person,side*.58,1.55,0));
     mesh(new THREE.BoxGeometry(.65,.8,.24),dark,person,0,1.55,-.4);
@@ -62,6 +72,8 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       for (const x of [-4.5,4.5]) {
         mesh(new THREE.BoxGeometry(3.1,4,3.2),mat(x<0?0x6689ad:0x436a97),scene,x,2,-4.5);
         mesh(new THREE.BoxGeometry(3.5,.25,3.6),white,scene,x,4.15,-4.5);
+        mesh(new THREE.BoxGeometry(3.3,.15,3.4),white,scene,x,.08,-4.5);
+        mesh(new THREE.BoxGeometry(.8,1.2,.08),dark,scene,x,.6,-2.84);
         for (let row=0;row<3;row++) for(let col=0;col<3;col++)
           mesh(new THREE.BoxGeometry(.5,.55,.06),blue,scene,x-.9+col*.9,.9+row*1.05,-2.87);
       }
@@ -79,7 +91,7 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       const bubbleMaterial=new THREE.SpriteMaterial({map:texture,transparent:true});materials.push(bubbleMaterial);
       const bubble=new THREE.Sprite(bubbleMaterial);bubble.position.set(0,3.6,0);bubble.scale.set(1.1,1.1,1);person.add(bubble);
       person.scale.setScalar(1.6);
-      camera.position.set(10,7,13);camera.lookAt(0,1,0);
+      camera.position.set(9,5.5,12);camera.lookAt(0,1,0);
     } else {
       const ground=mesh(new THREE.PlaneGeometry(1400,1400),mat(0x233c48),scene,0,-.08,0);ground.rotation.x=-Math.PI/2;
       for(const building of campus.buildings) {
@@ -120,12 +132,13 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
       if(!visible||document.hidden)return;
       const time=now/1000;
       if(story) {
-        const phase=time%14;
-        storyGuide.visible=reduced.matches||phase>9;
-        person.children.filter(child=>child instanceof THREE.Sprite).forEach(child=>{child.visible=phase<9;});
-        person.position.set(reduced.matches?0:phase>9?0:Math.sin(time*.55)*1.8,0,reduced.matches?0:phase>9?2-(phase-9)*1.2:Math.cos(time*.45));
-        person.rotation.y=reduced.matches?0:phase<9?Math.sin(time*1.1)*1.2:Math.PI;
-        if(!reduced.matches) {camera.position.x=10+Math.sin(time*.25)*1.8;camera.lookAt(0,1,0);}
+        const phase=time%16;
+        storyGuide.visible=reduced.matches||phase>12;
+        person.children.filter(child=>child instanceof THREE.Sprite).forEach(child=>{child.visible=phase>=7 && phase<=12;});
+        const storyZ = phase < 7 ? 4 - phase * .85 : phase < 12 ? -1.95 : -1.95 - (phase - 12) * .45;
+        person.position.set(0,0,reduced.matches?-1:storyZ);
+        person.rotation.y=reduced.matches?0:phase>=7&&phase<12?Math.PI+Math.sin(time*1.7)*.65:Math.PI;
+        if(!reduced.matches) {camera.position.x=9+Math.sin(time*.25)*1.2;camera.lookAt(0,1,0);}
       } else {
         const state=current.current;
         if(state.route!==lastRoute) {
@@ -161,7 +174,8 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
         else{camera.position.lerp(desired,1-Math.exp(-dt*5));target.lerp(look,1-Math.exp(-dt*5));}
         camera.lookAt(target);
       }
-      const stride=reduced.matches||(!story&&travel.length<2)?0:Math.sin(time*7)*.22;
+      const stopped = story && time%16 >= 7 && time%16 < 12;
+      const stride=reduced.matches||stopped||(!story&&travel.length<2)?0:Math.sin(time*7)*.35;
       legs[0].rotation.x=stride;legs[1].rotation.x=-stride;arms[0].rotation.x=-stride;arms[1].rotation.x=stride;
       renderer.render(scene,camera);
     }

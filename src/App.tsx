@@ -165,7 +165,7 @@ export default function App() {
     () => findRoute(liveStart ?? start, destination, preferences),
     [liveStart, start, destination, preferences],
   );
-  const nearEntrance = Boolean(fix && fix.accuracy <= 35 && distance(fix.point, nodes.CSE_ENTRANCE.point) <= 42);
+  const nearEntrance = nodes[destination].layer !== 'campus' && Boolean(fix && fix.accuracy <= 35 && distance(fix.point, nodes.CSE_ENTRANCE.point) <= 42);
   const gpsStatus = locationError || (!fix ? 'Finding your location...'
     : !isOnMap(fix.point) ? 'Your location is outside the RVCE map.'
     : fix.accuracy > 55 ? 'GPS accuracy is too low for directions.'

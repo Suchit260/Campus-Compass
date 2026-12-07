@@ -1,5 +1,5 @@
 import { CampusScene } from './CampusScene';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { nodes, edges } from '../data/rvceGraphData';
 import {
   bearing, campus, campusPoints, isOnMap, pixelsPerMeter, polygonPoints, project,
@@ -47,6 +47,7 @@ export function OutdoorCampusMap({
 }) {
 
   const material = useId();
+  const [flatOnly, setFlatOnly] = useState(false);
   const fix = location && isOnMap(location.point) ? location : undefined;
   const next = liveRouting ? route.steps.find(({ from, to, edge }) =>
     from.layer === 'campus' && to.layer === 'campus' && edge.meters > 10,
@@ -57,11 +58,16 @@ export function OutdoorCampusMap({
   const [gateX, gateY] = nodes.GATE_1.point;
   const [approachX, approachY] = nodes.CSE_ENTRANCE.point;
   return (
+    <div className={'navigation-display ' + (flatOnly ? 'flat-only' : '')}>
+    <div className="map-display-options" aria-label="Map display">
+      <button aria-pressed={!flatOnly} onClick={() => setFlatOnly(false)}>3D walking view</button>
+      <button aria-pressed={flatOnly} onClick={() => setFlatOnly(true)}>2D map only</button>
+    </div>
     <div className="immersive-navigation">
-    <div className="walking-window">
+    {!flatOnly && <div className="walking-window">
       <CampusScene point={avatar} route={route} movement={movement?.filter(node => node.layer === 'campus').map(node => node.point)} heading={fix?.heading} />
       <span className="walking-view-label">Walking view <small>Drag to look around</small></span>
-    </div>
+    </div>}
     <aside className="overview-window" aria-label="Two-dimensional campus overview">
     <div className="overview-heading">Campus overview</div>
     <MapCanvas campus label="RVCE campus map, Bengaluru" location={avatar}>
@@ -143,6 +149,7 @@ export function OutdoorCampusMap({
       )}
     </MapCanvas>
     </aside>
+    </div>
     </div>
   );
 }

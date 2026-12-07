@@ -35,7 +35,13 @@ export function RoutePlanner({
   const search = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
-  const matches = rooms.filter((room) =>
+  const destinations = [
+    ...['GATE_1', 'ADMIN_JNC', 'LIBRARY', 'CANTEEN', 'CSE_ENTRANCE'].map(id => ({
+      id, name: nodes[id].name, category: 'Campus',
+    })),
+    ...rooms,
+  ];
+  const matches = destinations.filter((room) =>
     (room.id + ' ' + room.name + ' ' + room.category)
       .toLowerCase()
       .includes(query.toLowerCase().trim()),
