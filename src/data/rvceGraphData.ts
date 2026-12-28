@@ -29,7 +29,7 @@ export const rooms: Room[] = [
   {
     id: 'F1-STAFF-1',
     name: 'Staff Room (1F North)',
-    label: 'Staff Room',
+    label: 'staff room',
     category: 'Staff',
     floor: 1,
     bounds: [184, 65, 100, 75],
@@ -38,7 +38,7 @@ export const rooms: Room[] = [
   {
     id: 'F1-STAFF-2',
     name: 'Staff Room (1F Mid)',
-    label: 'Staff Room',
+    label: 'staff room',
     category: 'Staff',
     floor: 1,
     bounds: [184, 145, 100, 70],
@@ -47,7 +47,7 @@ export const rooms: Room[] = [
   {
     id: 'F1-LECTURE',
     name: 'Lecture Hall',
-    label: 'Lecture Hall',
+    label: 'lecture hall',
     category: 'Classroom',
     floor: 1,
     bounds: [495, 65, 230, 80],
@@ -65,7 +65,7 @@ export const rooms: Room[] = [
   {
     id: 'F1-LADIES-WR',
     name: 'Ladies Washroom (1F)',
-    label: 'Ladies Washroom',
+    label: 'Ladies\nwashroom',
     category: 'Washroom',
     floor: 1,
     bounds: [74, 267, 100, 52],
@@ -92,7 +92,7 @@ export const rooms: Room[] = [
   {
     id: 'F1-GENTS-WR',
     name: 'Gents Washroom (1F)',
-    label: 'Gents Washroom',
+    label: 'Gents\nwashroom',
     category: 'Washroom',
     floor: 1,
     bounds: [606, 232, 120, 58],
@@ -129,7 +129,7 @@ export const rooms: Room[] = [
   {
     id: 'BOSTON-LAB',
     name: 'Boston Lab',
-    label: 'Boston Lab',
+    label: 'BOSTON\nLAB',
     category: 'Lab',
     floor: 2,
     bounds: [74, 65, 100, 145],
@@ -138,7 +138,7 @@ export const rooms: Room[] = [
   {
     id: 'F2-STAFF',
     name: 'Staff Room (Prof. Vijayalakshmi & Prof. Anupama)',
-    label: 'Staff Room',
+    label: 'staff room\nProf. Vijayalakshmi\nProf. Anupama',
     category: 'Staff',
     floor: 2,
     bounds: [184, 65, 115, 68],
@@ -147,7 +147,7 @@ export const rooms: Room[] = [
   {
     id: 'AIML-LAB-1',
     name: 'AIML Lab 1',
-    label: 'AIML Lab 1',
+    label: 'AIML LAB 1',
     category: 'Lab',
     floor: 2,
     bounds: [308, 65, 110, 115],
@@ -165,7 +165,7 @@ export const rooms: Room[] = [
   {
     id: 'F2-GENTS-WR',
     name: 'Gents Washroom (2F)',
-    label: 'Gents Washroom',
+    label: 'gents\nwashroom',
     category: 'Washroom',
     floor: 2,
     bounds: [74, 228, 100, 60],
@@ -183,7 +183,7 @@ export const rooms: Room[] = [
   {
     id: 'F2-STAFF-WR',
     name: 'Staff Washroom Ladies (2F)',
-    label: 'Staff Washroom',
+    label: 'staff\nwashroom\nLADIES',
     category: 'Washroom',
     floor: 2,
     bounds: [606, 198, 120, 74],
@@ -201,7 +201,7 @@ export const rooms: Room[] = [
   {
     id: 'HOD-CABIN',
     name: 'HOD Cabin',
-    label: 'HOD Cabin',
+    label: 'HOD cabin',
     category: 'Faculty',
     floor: 2,
     bounds: [606, 382, 120, 166],
@@ -210,7 +210,7 @@ export const rooms: Room[] = [
   {
     id: 'AIML-OFFICE',
     name: 'AIML Office',
-    label: 'AIML Office',
+    label: 'Aiml office',
     category: 'Office',
     floor: 2,
     bounds: [430, 448, 130, 100],
@@ -229,7 +229,7 @@ export const rooms: Room[] = [
   {
     id: 'F3-STAFF-MH',
     name: 'Staff Room (Prof. Manasa & Prof. Harshitha)',
-    label: 'Staff Room',
+    label: 'Staff room\nProf Manasa\nProf harshitha',
     category: 'Staff',
     floor: 3,
     bounds: [258, 161, 116, 54],
@@ -238,7 +238,7 @@ export const rooms: Room[] = [
   {
     id: 'F3-STAFF-SN',
     name: 'Staff Room (Prof. Somesh & Prof. Narasimha Reddy)',
-    label: 'Staff Room',
+    label: 'staff room\nProf somesh\nProf narasimha\nreddy',
     category: 'Staff',
     floor: 3,
     bounds: [415, 65, 115, 68],
@@ -256,7 +256,7 @@ export const rooms: Room[] = [
   {
     id: 'F3-LADIES-WR',
     name: 'Ladies Washroom (3F)',
-    label: 'Ladies Washroom',
+    label: 'ladies\nwashroom',
     category: 'Washroom',
     floor: 3,
     bounds: [74, 185, 100, 62],
@@ -283,7 +283,7 @@ export const rooms: Room[] = [
   {
     id: 'F3-STAFF-WR',
     name: 'Staff Washroom Gents (3F)',
-    label: 'Staff Washroom',
+    label: 'staff\nwashroom\nGENTS',
     category: 'Washroom',
     floor: 3,
     bounds: [606, 175, 120, 74],
@@ -319,7 +319,7 @@ export const rooms: Room[] = [
   {
     id: 'F3-STAFF-VR',
     name: 'Staff Room (Prof. Viswavardhan & Prof. Rajesh)',
-    label: 'Staff Room',
+    label: 'staff room\nProf viswavardhan\nProf Rajesh',
     category: 'Staff',
     floor: 3,
     bounds: [245, 466, 265, 82],

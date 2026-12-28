@@ -364,6 +364,10 @@ export function IndoorFloorPlan({
         const center = x + width / 2;
         const midY = y + height / 2;
         const active = selected === room.id || position?.id === room.id;
+        const lines = (room.label ?? room.id).split('\n');
+        const fontSize = floor === 0 ? 14 : lines.length >= 3 ? 9.5 : 11;
+        const lineHeight = lines.length >= 3 ? 12 : 14;
+        const startY = midY - ((lines.length - 1) * lineHeight) / 2 + 3;
         return (
           <g
             key={room.id}
@@ -391,13 +395,17 @@ export function IndoorFloorPlan({
             />
             <text
               x={center}
-              y={midY + 4}
+              y={startY}
               textAnchor="middle"
-              fontSize={floor === 0 ? '14' : '11.5'}
+              fontSize={fontSize}
               fontWeight="700"
               fill="#0f172a"
             >
-              {room.label ?? room.id}
+              {lines.map((line, index) => (
+                <tspan key={index} x={center} dy={index === 0 ? 0 : lineHeight}>
+                  {line}
+                </tspan>
+              ))}
             </text>
             {room.door && (
               <rect
