@@ -126,7 +126,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [start, setStart] = useState('GATE_1');
   const [destination, setDestination] = useState('AIML-410');
-  const [stepFree, setStepFree] = useState(false);
+  const [wheelchair, setWheelchair] = useState(false);
+  const [liftRoute, setLiftRoute] = useState(false);
+  const stepFree = wheelchair || liftRoute;
   const [monsoon, setMonsoon] = useState(false);
   const [alerts, setAlerts] = useState(loadAlerts);
   const [modal, setModal] = useState<'report' | 'inspector' | null>(null);
@@ -422,7 +424,8 @@ export default function App() {
               start={start}
               destination={destination}
               gps={gps}
-              stepFree={stepFree}
+              wheelchair={wheelchair}
+              liftRoute={liftRoute}
               monsoon={monsoon}
               onStart={(id) => {
                 setGps(false);
@@ -430,8 +433,12 @@ export default function App() {
                 reset();
               }}
               onDestination={goTo}
-              onAccessibility={() => {
-                setStepFree(!stepFree);
+              onWheelchair={() => {
+                setWheelchair(!wheelchair);
+                reset();
+              }}
+              onLiftRoute={() => {
+                setLiftRoute(!liftRoute);
                 reset();
               }}
               onRain={() => {

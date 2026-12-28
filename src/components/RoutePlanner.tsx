@@ -13,22 +13,26 @@ export function RoutePlanner({
   start,
   destination,
   gps,
-  stepFree,
+  wheelchair,
+  liftRoute,
   monsoon,
   onStart,
   onDestination,
-  onAccessibility,
+  onWheelchair,
+  onLiftRoute,
   onRain,
   settings,
 }: {
   start: string;
   destination: string;
   gps: boolean;
-  stepFree: boolean;
+  wheelchair: boolean;
+  liftRoute: boolean;
   monsoon: boolean;
   onStart: (id: string) => void;
   onDestination: (id: string) => void;
-  onAccessibility: () => void;
+  onWheelchair: () => void;
+  onLiftRoute: () => void;
   onRain: () => void;
   settings: ReactNode;
 }) {
@@ -164,17 +168,17 @@ export function RoutePlanner({
           </div>
         )}
       </div>
-      <button className="wheelchair-route" aria-pressed={stepFree} onClick={onAccessibility}>
+      <button className="wheelchair-route" aria-pressed={wheelchair} onClick={onWheelchair}>
         <span aria-hidden="true" className="wheelchair-symbol">&#9855;</span>
         <span>Wheelchair route<small>Use ramps and lifts</small></span>
         <span className="switch" aria-hidden="true" />
       </button>
-      <button className="wheelchair-route" aria-pressed={stepFree} onClick={onAccessibility}>
+      <button className="wheelchair-route" aria-pressed={liftRoute} onClick={onLiftRoute}>
         <ArrowUpDown size={22} aria-hidden="true" />
         <span>Lift route<small>Prefer lifts over stairs</small></span>
         <span className="switch" aria-hidden="true" />
       </button>
-      {stepFree && <p className="access-route-note" role="status">Stairs are excluded. Campus path surfaces and ramp gradients need on-site verification.</p>}
+      {(wheelchair || liftRoute) && <p className="access-route-note" role="status">Stairs are excluded. Campus path surfaces and ramp gradients need on-site verification.</p>}
       <details className="preferences">
         <summary>Route options <ChevronDown size={15} /></summary>
         <button aria-pressed={monsoon} onClick={onRain}>
