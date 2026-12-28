@@ -16,7 +16,10 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     const container = host.current!;
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: story }); }
-    catch { setFailed(true); return; }
+    catch {
+      try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: story, failIfMajorPerformanceCaveat: false }); }
+      catch { setFailed(true); return; }
+    }
     // Keep large laptop displays from multiplying the GPU workload.
     let quality = 1;
     const resolution = () => Math.min(devicePixelRatio, 1.5, Math.sqrt(1_400_000 / Math.max(1, container.clientWidth * container.clientHeight))) * quality;
@@ -123,20 +126,24 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     }
     for (const [material, objects] of staticGroups) {
       if (objects.length < 2) continue;
-      const geometries = objects.map(object => {
-        object.updateMatrix();
-        const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
-        return geometry.applyMatrix4(object.matrix);
-      });
-      const combined = mergeGeometries(geometries);
-      geometries.forEach(geometry => geometry.dispose());
-      if (!combined) continue;
-      objects.forEach(object => { scene.remove(object); object.geometry.dispose(); });
-      const batch = new THREE.Mesh(combined, material);
-      batch.castShadow = objects.some(object => object.castShadow);
-      batch.receiveShadow = objects.some(object => object.receiveShadow);
-      batch.matrixAutoUpdate = false;
-      scene.add(batch);
+      try {
+        const geometries = objects.map(object => {
+          object.updateMatrix();
+          const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+          return geometry.applyMatrix4(object.matrix);
+        });
+        const combined = mergeGeometries(geometries);
+        geometries.forEach(geometry => geometry.dispose());
+        if (!combined) continue;
+        objects.forEach(object => { scene.remove(object); object.geometry.dispose(); });
+        const batch = new THREE.Mesh(combined, material);
+        batch.castShadow = objects.some(object => object.castShadow);
+        batch.receiveShadow = objects.some(object => object.receiveShadow);
+        batch.matrixAutoUpdate = false;
+        scene.add(batch);
+      } catch {
+        // Keep unmerged meshes if a geometry attribute mismatch occurs.
+      }
     }
     const storyGuide = new THREE.Group();
     if (story) {
@@ -150,7 +157,17 @@ export function CampusScene({ story = false, point, route, movement, heading }: 
     let visible=true, frame=0, previous=performance.now();
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;});observer.observe(container);
-    const resize=new ResizeObserver(()=>{const width=container.clientWidth,height=container.clientHeight;if (!width || !height) return;renderer.setPixelRatio(resolution());renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();});resize.observe(container);
+    const syncSize = () => {
+      const width = container.clientWidth, height = container.clientHeight;
+      if (!width || !height) return;
+      renderer.setPixelRatio(resolution());
+      renderer.setSize(width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const resize = new ResizeObserver(syncSize);
+    resize.observe(container);
+    syncSize();
     const target = new THREE.Vector3();
     let initialized=false;
     let sampleTime=0, sampleFrames=0;
