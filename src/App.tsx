@@ -125,7 +125,7 @@ function FloorSelector({
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [start, setStart] = useState('GATE_1');
-  const [destination, setDestination] = useState('AIML-403-N');
+  const [destination, setDestination] = useState('AIML-410');
   const [stepFree, setStepFree] = useState(false);
   const [monsoon, setMonsoon] = useState(false);
   const [alerts, setAlerts] = useState(loadAlerts);
@@ -141,8 +141,8 @@ export default function App() {
   const [manualLayer, setManualLayer] = useState<Layer | null>(null);
   const [telemetry, setTelemetry] = useState(initialTelemetry);
   const [handoff, setHandoff] = useState('');
-  const [directoryFloor, setDirectoryFloor] = useState<FloorLevel>(3);
-  const [selectedRoom, setSelectedRoom] = useState('AIML-403-N');
+  const [directoryFloor, setDirectoryFloor] = useState<FloorLevel>(1);
+  const [selectedRoom, setSelectedRoom] = useState('AIML-201');
   const [offline, setOffline] = useState(
     Boolean(navigator.serviceWorker?.controller),
   );
@@ -314,8 +314,10 @@ export default function App() {
     } else if (from === 'campus' || to === 'campus') {
       action = 'Cross building entrance';
     } else if (from !== to) {
-      while (route.steps[demoEnd]?.edge.kind === step.edge.kind) demoEnd++;
-      action = 'Simulate floor change';
+      action =
+        step.edge.kind === 'lift'
+          ? 'Take lift to ' + floors[to].label
+          : 'Walk stairs to ' + floors[to].label;
     } else {
       while (route.steps[demoEnd]?.to.layer === from) demoEnd++;
       action =

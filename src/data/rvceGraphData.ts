@@ -137,7 +137,7 @@ export const rooms: Room[] = [
   },
   {
     id: 'F2-STAFF',
-    name: 'Staff Room (Vijayalakshmi & Anupama)',
+    name: 'Staff Room (Prof. Vijayalakshmi & Prof. Anupama)',
     label: 'Staff Room',
     category: 'Staff',
     floor: 2,
@@ -218,9 +218,9 @@ export const rooms: Room[] = [
   },
   // 3rd floor
   {
-    id: 'AIML-403-N',
-    name: 'AIML 403 (North)',
-    label: 'AIML 403',
+    id: 'AIML-410',
+    name: 'AIML 410',
+    label: 'AIML 410',
     category: 'Classroom',
     floor: 3,
     bounds: [84, 65, 290, 96],
@@ -308,8 +308,8 @@ export const rooms: Room[] = [
     door: [600, 366, 12, 24],
   },
   {
-    id: 'AIML-403-S',
-    name: 'AIML 403 (South)',
+    id: 'AIML-403',
+    name: 'AIML 403',
     label: 'AIML 403',
     category: 'Classroom',
     floor: 3,
