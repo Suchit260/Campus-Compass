@@ -125,7 +125,7 @@ function FloorSelector({
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [start, setStart] = useState('GATE_1');
-  const [destination, setDestination] = useState('CS-301');
+  const [destination, setDestination] = useState('AIML-403-N');
   const [stepFree, setStepFree] = useState(false);
   const [monsoon, setMonsoon] = useState(false);
   const [alerts, setAlerts] = useState(loadAlerts);
@@ -142,7 +142,7 @@ export default function App() {
   const [telemetry, setTelemetry] = useState(initialTelemetry);
   const [handoff, setHandoff] = useState('');
   const [directoryFloor, setDirectoryFloor] = useState<FloorLevel>(3);
-  const [selectedRoom, setSelectedRoom] = useState('CS-301');
+  const [selectedRoom, setSelectedRoom] = useState('AIML-403-N');
   const [offline, setOffline] = useState(
     Boolean(navigator.serviceWorker?.controller),
   );
@@ -557,7 +557,14 @@ export default function App() {
                   <a className="map-note" href="https://www.openstreetmap.org/copyright">
                     &copy; OpenStreetMap contributors
                   </a>
-                ) : <span className="map-note">Schematic map</span>}
+                ) : (
+                  <>
+                    <span><i style={{ background: '#a3e635' }} /> Elevation</span>
+                    <span><i style={{ background: '#22a7f0' }} /> Depression</span>
+                    <span><i style={{ background: '#7c4a1d' }} /> Doors</span>
+                    <span className="map-note">Schematic map</span>
+                  </>
+                )}
               </div>
               {demo && (
                 <DemoSimulatorBar
@@ -658,7 +665,7 @@ export default function App() {
                   onChange={(level) => {
                     setDirectoryFloor(level);
                     setSelectedRoom(
-                      rooms.find((room) => room.floor === level)!.id,
+                      rooms.find((room) => room.floor === level)?.id ?? rooms[0].id,
                     );
                   }}
                 />

@@ -62,7 +62,7 @@ function instruction(from: Node, to: Node, edge: Edge): string {
   ) {
     return (
       'Take ' +
-      (edge.kind === 'lift' ? 'the main lift' : 'Staircase B') +
+      (edge.kind === 'lift' ? 'the main lift' : 'the stairs') +
       ' to ' +
       floors[to.layer].name.toLowerCase() +
       '.'
@@ -78,8 +78,7 @@ function instruction(from: Node, to: Node, edge: Edge): string {
     return 'Follow the sheltered walkway toward ' + to.name + '.';
   if (
     edge.id.startsWith('door-') &&
-    !to.id.startsWith('CSE_W') &&
-    !to.id.startsWith('CSE_E')
+    !to.id.startsWith('CSE_')
   )
     return 'Enter ' + to.name + '.';
   return 'Continue to ' + to.name + '.';
@@ -161,8 +160,8 @@ export function findRoute(
   const route = search(start, goal, preferences);
   if (route) return route;
   const help =
-    preferences.stepFree && goal !== 'CSE-DESK'
-      ? search(start, 'CSE-DESK', preferences)
+    preferences.stepFree && goal !== 'GF-LOBBY'
+      ? search(start, 'GF-LOBBY', preferences)
       : undefined;
   if (help)
     return {

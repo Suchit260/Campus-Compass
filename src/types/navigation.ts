@@ -22,9 +22,11 @@ export interface Edge {
 export interface Room {
   id: string;
   name: string;
+  label?: string;
   category: string;
   floor: FloorLevel;
   bounds: readonly [x: number, y: number, width: number, height: number];
+  door?: readonly [x: number, y: number, width: number, height: number];
 }
 
 export interface Floor {
